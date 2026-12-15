@@ -1,0 +1,19 @@
+node_modules
+dist
+test-results
+playwright-report
+shots
+.superpowers
+.remember
+.claude/worktrees
+.worktrees
+.env
+.env.*
+
+# Scene files deleted in the editor are moved here instead of being removed
+.trash/
+
+# Work scenes, catalogs and notes: company data, never committed
+src/scenes/work/
+src/catalogs/work/
+docs/work/

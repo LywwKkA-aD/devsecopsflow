@@ -1,0 +1,11 @@
+// Side-effect imports: each category file registers its components.
+import './generic'
+import './clients'
+import './network'
+import './compute'
+import './data'
+import './ai'
+import './cicd'
+import './security'
+import './observability'
+import './messaging'

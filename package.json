@@ -1,0 +1,33 @@
+{
+  "name": "devsecopsflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hand-drawn step-through system diagrams (SVG + rough.js, TypeScript + Vite)",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "shots": "tsx scripts/shots.ts",
+    "scene": "tsx scripts/scene.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/caveat": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "roughjs": "^4.6.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "happy-dom": "^21.0.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

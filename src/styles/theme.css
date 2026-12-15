@@ -1,0 +1,96 @@
+/* devsecopsflow theme: every color is a variable; rough output only carries classes. */
+
+:root {
+  --paper: #fbf7ef;
+  --ink: #2b2a28;
+  --muted: #7a746a;
+  --neutral-fill: #f3eee3;
+  --neutral-ink: #2b2a28;
+  --blue-fill: #dce8f7;
+  --blue-ink: #2f5d9b;
+  --green-fill: #dcefd8;
+  --green-ink: #2f7a3f;
+  --amber-fill: #fbecc4;
+  --amber-ink: #94660a;
+  --red-fill: #f8d8d3;
+  --red-ink: #b3362b;
+  --violet-fill: #e7dff5;
+  --violet-ink: #6343a8;
+  --teal-fill: #d4efec;
+  --teal-ink: #1f7a72;
+  --orange-fill: #fde1c9;
+  --orange-ink: #b8561a;
+}
+
+[data-theme=dark] {
+  --paper: #1e1d1b;
+  --ink: #ece6da;
+  --muted: #a39c8f;
+  --neutral-fill: #2a2825;
+  --neutral-ink: #ece6da;
+  --blue-fill: #1f2f45;
+  --blue-ink: #8db7ef;
+  --green-fill: #1f3624;
+  --green-ink: #8fd19a;
+  --amber-fill: #3b3018;
+  --amber-ink: #f0c463;
+  --red-fill: #42201d;
+  --red-ink: #f2948a;
+  --violet-fill: #2f2642;
+  --violet-ink: #bba4f0;
+  --teal-fill: #183634;
+  --teal-ink: #7fd3ca;
+  --orange-fill: #40281a;
+  --orange-ink: #f5a874;
+}
+
+/* Packet colors per flow kind. Declared on both selectors so they re-resolve against the dark
+   tone values wherever data-theme=dark is set, not only on the root element. */
+:root,
+[data-theme=dark] {
+  --flow-req: var(--blue-ink);
+  --flow-res: var(--teal-ink);
+  --flow-data: var(--violet-ink);
+  --flow-ping: var(--green-ink);
+  --flow-event: var(--orange-ink);
+  --flow-secret: var(--amber-ink);
+  --flow-alert: var(--red-ink);
+  --flow-attack: var(--red-ink);
+  --flow-blocked: var(--muted);
+  --flow-email: var(--blue-ink);
+  --flow-metric: var(--teal-ink);
+  --flow-log: var(--muted);
+  --flow-git: var(--orange-ink);
+  --flow-image: var(--violet-ink);
+  --flow-deploy: var(--green-ink);
+  --flow-approval: var(--green-ink);
+  --flow-token: var(--amber-ink);
+  --flow-query: var(--violet-ink);
+  --flow-retry: var(--amber-ink);
+}
+
+/* Tone classes select the pair of variables a sketched element paints with. */
+.tone-neutral { --tone-fill: var(--neutral-fill); --tone-ink: var(--neutral-ink); }
+.tone-blue { --tone-fill: var(--blue-fill); --tone-ink: var(--blue-ink); }
+.tone-green { --tone-fill: var(--green-fill); --tone-ink: var(--green-ink); }
+.tone-amber { --tone-fill: var(--amber-fill); --tone-ink: var(--amber-ink); }
+.tone-red { --tone-fill: var(--red-fill); --tone-ink: var(--red-ink); }
+.tone-violet { --tone-fill: var(--violet-fill); --tone-ink: var(--violet-ink); }
+.tone-teal { --tone-fill: var(--teal-fill); --tone-ink: var(--teal-ink); }
+.tone-orange { --tone-fill: var(--orange-fill); --tone-ink: var(--orange-ink); }
+
+.sk-stroke {
+  fill: none;
+  stroke: var(--tone-ink, var(--ink));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sk-dashed { stroke-dasharray: 7 5; }
+.sk-fill.sk-solid { fill: var(--tone-fill, var(--paper)); stroke: none; }
+.sk-fill.sk-ink { fill: var(--tone-ink, var(--ink)); stroke: none; }
+.sk-fill.sk-hachure { fill: none; stroke: var(--tone-ink, var(--ink)); stroke-opacity: 0.35; }
+
+.sk-label {
+  font-family: 'Inter', system-ui, sans-serif;
+  fill: var(--tone-ink, var(--ink));
+}

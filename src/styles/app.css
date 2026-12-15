@@ -1,0 +1,167 @@
+/* devsecopsflow stage: visibility transitions, node states, edge styles, decorations.
+   Colors only through theme.css variables. Tone classes sit on each sketched path and re-declare
+   --tone-*, so state rules target the paths (.sk-stroke / .sk-solid) directly. */
+
+.stage { display: block; width: 100%; height: 100%; background: var(--paper); }
+
+/* ---- enter / leave ---------------------------------------------------------------------------- */
+.stage .node,
+.stage .edge,
+.stage .group {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease, transform 300ms ease, filter 300ms ease;
+}
+.stage .node { transform: scale(0.92); transform-box: fill-box; transform-origin: center; }
+.stage .is-visible { opacity: 1; pointer-events: auto; }
+.stage .node.is-visible { transform: none; }
+.stage.is-instant .node,
+.stage.is-instant .edge,
+.stage.is-instant .group { transition: none; }
+.stage .node .sk-stroke,
+.stage .node .sk-solid { transition: stroke 300ms ease, fill 300ms ease; }
+.stage.is-instant .node .sk-stroke,
+.stage.is-instant .node .sk-solid { transition: none; }
+
+/* ---- links & highlight ------------------------------------------------------------------------ */
+.stage .has-link { cursor: pointer; }
+.stage .has-link:focus { outline: none; }
+.stage .has-link:focus-visible { filter: drop-shadow(0 0 4px var(--blue-ink)); }
+.stage .has-link:hover > .shape .sk-stroke,
+.stage .group.has-link:hover > .sk-stroke { stroke: var(--blue-ink); }
+.stage .is-highlight { filter: drop-shadow(0 0 6px var(--amber-ink)); }
+/* The hit rect's pointer-events attribute would override the hidden group's inherited `none`. */
+.stage .group:not(.is-visible) > .group-hit { pointer-events: none; }
+
+/* ---- node labels & pills ---------------------------------------------------------------------- */
+/* A paper halo keeps labels legible where an edge or hatch runs underneath. */
+.stage .node-label,
+.stage .node-sublabel,
+.stage .group-label { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.stage .node-sublabel { fill: var(--muted); }
+.stage .pill { fill: var(--paper); stroke: var(--tone-ink, var(--ink)); stroke-width: 1.2; }
+.stage .pill-text { font-family: 'Inter', system-ui, sans-serif; fill: var(--tone-ink, var(--ink)); }
+.stage .tag .pill { fill: var(--tone-fill, var(--paper)); }
+.stage .stack-count .pill { fill: var(--neutral-fill); }
+.stage .stack-shadow { opacity: 0.85; }
+.stage .label-bg { fill: var(--paper); opacity: 0.92; }
+.stage .group-label-bg { opacity: 1; }
+.stage .node-tags { animation: tag-in 300ms ease both; }
+.stage.is-instant .node-tags { animation: none; }
+@keyframes tag-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- edges ------------------------------------------------------------------------------------ */
+.stage .edge-dashed .edge-line .sk-stroke { stroke-dasharray: 9 7; }
+.stage .edge-dotted .edge-line .sk-stroke { stroke-dasharray: 1.5 6; }
+.stage .edge.w-1 .sk-stroke { stroke-opacity: 0.8; }
+.stage .edge.w-2 .sk-stroke { stroke-opacity: 0.92; }
+.stage .edge.w-3 .sk-stroke { stroke-opacity: 1; }
+
+/* ---- node states (one rule per NodeState) ----------------------------------------------------- */
+.node.state-ok .sk-stroke { stroke: var(--green-ink); }
+.node.state-busy .sk-stroke { stroke: var(--amber-ink); }
+.node.state-busy > .shape { animation: pulse 1.4s ease-in-out infinite; }
+.node.state-warn .sk-stroke { stroke: var(--amber-ink); }
+.node.state-warn .sk-solid { fill: var(--amber-fill); }
+.node.state-error .sk-stroke,
+.node.state-failed .sk-stroke { stroke: var(--red-ink); }
+.node.state-error .sk-solid,
+.node.state-failed .sk-solid { fill: var(--red-fill); }
+.node.state-error > .shape,
+.node.state-failed > .shape { animation: shake 400ms ease-in-out 2; }
+/* Opacity states only apply while visible, so they never un-hide a hidden node. */
+.stage .node.is-visible.state-off { filter: grayscale(1); opacity: 0.45; }
+.node.state-focus > .shape { filter: drop-shadow(0 0 7px var(--blue-ink)); }
+.node.state-focus .sk-stroke { stroke: var(--blue-ink); }
+.node.state-queued .sk-stroke { stroke: var(--muted); stroke-dasharray: 2 4; }
+.node.state-running .sk-stroke { stroke: var(--blue-ink); }
+.node.state-running .sk-solid { fill: var(--blue-fill); }
+.node.state-running > .shape { animation: pulse 1.4s ease-in-out infinite; }
+.node.state-done .sk-stroke { stroke: var(--green-ink); }
+.node.state-done .sk-solid { fill: var(--green-fill); }
+.node.state-degraded .sk-stroke { stroke: var(--orange-ink); }
+.node.state-degraded .sk-solid { fill: var(--orange-fill); }
+.node.state-locked .sk-stroke { stroke: var(--violet-ink); }
+.node.state-locked .sk-solid { fill: var(--violet-fill); }
+.node.state-planned .sk-stroke { stroke-dasharray: 6 5; }
+.node.state-planned .sk-solid { fill-opacity: 0.4; }
+.stage .node.is-visible.state-legacy { opacity: 0.55; }
+
+@keyframes shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -3px 0; }
+  75% { translate: 3px 0; }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* ---- packets & sequence markers (PacketPlayer) ------------------------------------------------- */
+/* --pk is the packet color: the flow kind's variable, or a tone's ink when the flow sets `color`. */
+.packet.kind-req, .seq-marker.kind-req { --pk: var(--flow-req); }
+.packet.kind-res, .seq-marker.kind-res { --pk: var(--flow-res); }
+.packet.kind-data, .seq-marker.kind-data { --pk: var(--flow-data); }
+.packet.kind-ping, .seq-marker.kind-ping { --pk: var(--flow-ping); }
+.packet.kind-event, .seq-marker.kind-event { --pk: var(--flow-event); }
+.packet.kind-secret, .seq-marker.kind-secret { --pk: var(--flow-secret); }
+.packet.kind-alert, .seq-marker.kind-alert { --pk: var(--flow-alert); }
+.packet.kind-attack, .seq-marker.kind-attack { --pk: var(--flow-attack); }
+.packet.kind-blocked, .seq-marker.kind-blocked { --pk: var(--flow-blocked); }
+.packet.kind-email, .seq-marker.kind-email { --pk: var(--flow-email); }
+.packet.kind-metric, .seq-marker.kind-metric { --pk: var(--flow-metric); }
+.packet.kind-log, .seq-marker.kind-log { --pk: var(--flow-log); }
+.packet.kind-git, .seq-marker.kind-git { --pk: var(--flow-git); }
+.packet.kind-image, .seq-marker.kind-image { --pk: var(--flow-image); }
+.packet.kind-deploy, .seq-marker.kind-deploy { --pk: var(--flow-deploy); }
+.packet.kind-approval, .seq-marker.kind-approval { --pk: var(--flow-approval); }
+.packet.kind-token, .seq-marker.kind-token { --pk: var(--flow-token); }
+.packet.kind-query, .seq-marker.kind-query { --pk: var(--flow-query); }
+.packet.kind-retry, .seq-marker.kind-retry { --pk: var(--flow-retry); }
+.packet.tone-neutral, .seq-marker.tone-neutral,
+.packet.tone-blue, .seq-marker.tone-blue,
+.packet.tone-green, .seq-marker.tone-green,
+.packet.tone-amber, .seq-marker.tone-amber,
+.packet.tone-red, .seq-marker.tone-red,
+.packet.tone-violet, .seq-marker.tone-violet,
+.packet.tone-teal, .seq-marker.tone-teal,
+.packet.tone-orange, .seq-marker.tone-orange { --pk: var(--tone-ink); }
+.packet { pointer-events: none; }
+/* .legend-packet: the same glyphs as legend swatches in the panel. */
+.packet .pk-fill, .legend-packet .pk-fill { fill: var(--pk, var(--ink)); stroke: var(--paper); stroke-width: 1.5; }
+.packet .pk-line, .legend-packet .pk-line { fill: none; stroke: var(--pk, var(--ink)); stroke-width: 2.5; stroke-linecap: round; }
+.packet .pk-flap, .legend-packet .pk-flap { fill: none; stroke: var(--paper); stroke-width: 1.2; stroke-linejoin: round; }
+.packet-label {
+  font-family: 'Inter', system-ui, sans-serif; font-size: 12px; fill: var(--pk, var(--ink));
+  paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round;
+}
+.packet-cross { pointer-events: none; }
+.packet-cross path { fill: none; stroke: var(--red-ink); stroke-width: 3.5; stroke-linecap: round; }
+.seq-marker { pointer-events: none; }
+.seq-marker .seq-arrow { fill: none; stroke: var(--pk, var(--ink)); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.seq-marker .seq-badge { fill: var(--paper); stroke: var(--pk, var(--ink)); stroke-width: 1.5; }
+.seq-marker .seq-index {
+  font-family: 'Inter', system-ui, sans-serif; font-size: 11px; font-weight: 600; fill: var(--pk, var(--ink));
+  text-anchor: middle; dominant-baseline: central;
+}
+
+/* Arrival pulse: a ring on the node a packet just reached (viewer, not shown under reduced motion). */
+.arrive-pulse {
+  fill: none; stroke: var(--blue-ink); stroke-width: 2.5; pointer-events: none;
+  transform-box: fill-box; transform-origin: center; animation: arrive-pulse 700ms ease-out forwards;
+}
+@keyframes arrive-pulse {
+  from { opacity: 0.85; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.18); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive-pulse { display: none; }
+  .stage .node,
+  .stage .edge,
+  .stage .group,
+  .stage .node .sk-stroke,
+  .stage .node .sk-solid { transition: none; }
+  .stage .node > .shape,
+  .stage .node-tags { animation: none; }
+}
