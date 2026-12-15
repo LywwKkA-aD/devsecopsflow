@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import '../../src/components'
 import type { Canvas, Picking } from '../../src/editor/canvas'
 import { ALL_FIELDS, type CustomEditor, type FieldSpec } from '../../src/editor/fields'
+import { componentInfo } from '../../src/components/catalog'
 import { Inspector, WIDGETS } from '../../src/editor/inspector'
+import { MOST_USED } from '../../src/editor/palette'
 import { collectProblems } from '../../src/editor/problems'
 import { Store, type SaveHost } from '../../src/editor/store'
 import type { Scene } from '../../src/model/types'
@@ -32,11 +34,14 @@ const host: SaveHost = {
 let store: Store
 let inspector: Inspector
 let picking: Picking | null
+let toggling: ((id: string) => void) | null
 beforeEach(() => {
   document.body.replaceChildren()
+  localStorage.clear()
   picking = null
+  toggling = null
   store = new Store(scene(), 0, 'h0', host)
-  const canvas = { setPicking: (p: Picking | null) => { picking = p } } as unknown as Canvas
+  const canvas = { setPicking: (p: Picking | null) => { picking = p }, setToggling: (f: ((id: string) => void) | null) => { toggling = f } } as unknown as Canvas
   inspector = new Inspector(document.body, { store, canvas, sceneIds: () => ['t', 'other'] })
 })
 
@@ -80,8 +85,59 @@ describe('field tables and widgets', () => {
     expect(Object.keys(WIDGETS).filter((w) => !named.has(w as CustomEditor) && !['stateMap', 'tagMap', 'labelMap'].includes(w))).toEqual([])
   })
 
-  it('shows every scene field when nothing is selected', () => {
+  it('shows the step when nothing is selected, and every scene field in the scene settings', () => {
+    expect(inspector.tab).toBe('step')
+    expect(document.querySelector('.ed-title')?.textContent).toBe('Step 1 of 2')
+    inspector.show('scene')
     expectLabels(ALL_FIELDS.scene)
+    byKey('panel:back').click()
+    expect(inspector.tab).toBe('step')
+  })
+
+  it('shows the few basic fields first and folds the rest under "More options"', () => {
+    store.select(['a'])
+    const fold = document.querySelector<HTMLDetailsElement>('.ed-more')!
+    expect(fold.open).toBe(false)
+    const folded = (key: string) => fold.contains(byKey(key))
+    expect([folded('node:a.label'), folded('node:a.type'), folded('instep:a.visible=Hidden')]).toEqual([false, false, false])
+    expect([folded('node:a.at:0'), folded('node:a.stack'), folded('node:a#id')]).toEqual([true, true, true])
+    for (const table of Object.values(ALL_FIELDS)) {
+      expect(Object.values(table as Record<string, FieldSpec>).filter((f) => f.basic).length).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('lists what is under "More options" in the order of the tables: most used first', () => {
+    const inFold = (key: string): string[] => {
+      const fold = byKey(key).closest('.ed-more')!
+      return [...fold.querySelectorAll('.ed-label, .ed-check > span')].map((e) => e.textContent ?? '')
+    }
+    const rest = (table: Record<string, FieldSpec>) => Object.values(table).filter((f) => !f.basic).map((f) => f.label)
+    const expectOrder = (key: string, table: Record<string, FieldSpec>) => {
+      const wanted = rest(table)
+      expect(inFold(key).filter((l) => wanted.includes(l))).toEqual(wanted)
+    }
+    store.select(['a'])
+    expectOrder('more:node', ALL_FIELDS.node)
+    expect(inFold('more:node').at(-1)).toBe('Id')
+    store.select(['ab'])
+    expectOrder('more:edge', ALL_FIELDS.edge)
+    store.select(['g'])
+    expectOrder('more:group', ALL_FIELDS.group)
+    store.select([])
+    expectOrder('more:step', ALL_FIELDS.step)
+  })
+
+  it('offers only blocks that exist as the most used ones', () => {
+    expect(MOST_USED.filter((type) => !componentInfo(type))).toEqual([])
+    expect(new Set(MOST_USED).size).toBe(MOST_USED.length)
+  })
+
+  it('follows the selection: an element when one is selected, the step again when none is', () => {
+    store.select(['a'])
+    expect([inspector.tab, document.querySelector('.ed-title')?.textContent]).toEqual(['element', 'Block'])
+    byKey('panel:back').click()
+    expect(store.selection).toEqual([])
+    expect(inspector.tab).toBe('step')
   })
 
   it('shows every field of the selected node, edge and zone', () => {
@@ -133,6 +189,7 @@ describe('editing', () => {
   })
 
   it('keeps the text as typed while the model holds its normal form', () => {
+    inspector.show('scene')
     type('scene.tags', 'a, b, ')
     expect(store.scene.tags).toEqual(['a', 'b'])
     expect(byKey<HTMLInputElement>('scene.tags').value).toBe('a, b, ')
@@ -161,15 +218,24 @@ describe('editing', () => {
     change('node:a.size:1', '1')
     expect('size' in store.scene.nodes.a).toBe(false)
     store.select(['ab'])
-    choose('edge:ab.weight', '3')
+    byKey('edge:ab.weight=3').click()
     expect(store.scene.edges!.ab.weight).toBe(3)
-    choose('edge:ab.to', 'c · C')
+    byKey('edge:ab.weight=1').click()
+    expect('weight' in store.scene.edges!.ab).toBe(false)
+    byKey('edge:ab.dir=both ways').click()
+    expect(store.scene.edges!.ab.dir).toBe('both')
+    expect(byKey('edge:ab.dir=both ways').getAttribute('aria-checked')).toBe('true')
+    choose('edge:ab.to', 'C (c)')
     expect(store.scene.edges!.ab.to).toBe('c')
     store.select(['g'])
     byKey<HTMLInputElement>('group:g.hatch').click()
     expect(store.scene.groups!.g.hatch).toBe(true)
     byKey<HTMLInputElement>('group:g.hatch').click()
     expect('hatch' in store.scene.groups!.g).toBe(false)
+    byKey('group:g.tone=green').click()
+    expect(store.scene.groups!.g.tone).toBe('green')
+    byKey('group:g.tone=plain').click()
+    expect('tone' in store.scene.groups!.g).toBe(false)
   })
 
   it('renames an element with its references, and refuses a taken id', () => {
@@ -185,6 +251,7 @@ describe('editing', () => {
   })
 
   it('refuses a scene id that is not allowed or is taken', () => {
+    inspector.show('scene')
     change('scene.id', 'gallery/x')
     expect(store.scene.id).toBe('t')
     change('scene.id', 'other')
@@ -196,11 +263,14 @@ describe('editing', () => {
   it('sets what an element does in the current step', () => {
     store.setStep(1)
     store.select(['a'])
-    choose('instep:a.state', 'warn')
+    byKey('instep:a.state=warn').click()
     expect(store.scene.steps[1].state).toEqual({ a: 'warn' })
-    choose('instep:a.state', 'none (clear the state)')
+    choose('instep:a.state:other', 'none (take the status off)')
     expect(store.scene.steps[1].state).toEqual({ a: null })
-    choose('instep:a.state', 'unchanged')
+    choose('instep:a.state:other', 'locked')
+    expect(store.scene.steps[1].state).toEqual({ a: 'locked' })
+    expect([...byKey<HTMLSelectElement>('instep:a.state:other').options].filter((o) => o.selected).map((o) => o.textContent)).toEqual(['locked'])
+    byKey('instep:a.state=no change').click()
     expect(store.scene.steps[1].state).toBeUndefined()
     byKey('instep:a.tags:add').click()
     type('instep:a.tags[0].text', 'hot')
@@ -208,15 +278,32 @@ describe('editing', () => {
     expect(store.scene.steps[1].tags).toEqual({ a: [{ text: 'hot', tone: 'red' }] })
     type('instep:a.label', 'Primary')
     expect(store.scene.steps[1].labels).toEqual({ a: 'Primary' })
-    byKey<HTMLInputElement>('instep:a.visible').click()
+    byKey('instep:a.visible=Hidden').click()
     expect(store.scene.steps[1].hide).toEqual(['a'])
+    byKey('instep:a.visible=Visible').click()
+    expect(store.scene.steps[1].hide).toBeUndefined()
+  })
+
+  it('shows and hides by clicking on the picture, from the step panel', () => {
+    store.setStep(1)
+    byKey('step:eye').click()
+    const toggle = toggling!
+    expect(document.querySelector('.ed-pick-banner')?.textContent).toContain('Click things on the picture')
+    toggle('a')
+    expect(store.scene.steps[1].hide).toEqual(['a'])
+    expect(store.selection).toEqual([])
+    toggle('a')
+    expect(store.scene.steps[1].hide).toBeUndefined()
+    expect(inspector.cancelPick()).toBe(true)
+    expect(toggling).toBeNull()
+    expect(inspector.cancelPick()).toBe(false)
   })
 
   it('edits the step maps: states, metrics, focus', () => {
     inspector.show('step')
     choose('step.state.a', 'error')
     expect(store.scene.steps[0].state).toEqual({ a: 'error' })
-    choose('step.state:add', 'b · B')
+    choose('step.state:add', 'B (b)')
     expect(store.scene.steps[0].state).toEqual({ a: 'error', b: 'ok' })
     byKey('step.state.a:x').click()
     expect(store.scene.steps[0].state).toEqual({ b: 'ok' })
@@ -227,7 +314,7 @@ describe('editing', () => {
     expect(byKey<HTMLInputElement>('step.metrics.rps').value).toBe('1.50')
     byKey('step.metrics.rps:null').click()
     expect(store.scene.steps[0].metrics).toEqual({ rps: null })
-    choose('step.focus:add', 'a · A')
+    choose('step.focus:add', 'A (a)')
     expect(store.scene.steps[0].focus).toEqual(['a'])
     byKey<HTMLInputElement>('step.show:all').click()
     expect(store.scene.steps[0].show).toBe('*')
@@ -243,7 +330,7 @@ describe('flows', () => {
     choose('step.flows[0].loop', 'no')
     byKey<HTMLInputElement>('step.flows[0].bounce').click()
     expect(store.scene.steps[0].flows![0]).toEqual({ id: 'f1', path: ['a', 'b'], kind: 'data', label: 'rows', bounce: true, loop: false, count: 3 })
-    choose('step.flows[0].on.state:add', 'b · B')
+    choose('step.flows[0].on.state:add', 'B (b)')
     expect(store.scene.steps[0].flows![0].on).toEqual({ arrive: { state: { b: 'ok' } } })
     byKey('step.flows[0].on.state.b:x').click()
     expect('on' in store.scene.steps[0].flows![0]).toBe(false)
@@ -292,8 +379,8 @@ describe('selection of several and problems', () => {
   it('offers a zone, a connection and show/hide for several elements', () => {
     store.select(['a', 'c'])
     const buttons = [...document.querySelectorAll('.ed-actions button, .ed-inline button')].map((b) => b.textContent)
-    expect(buttons).toEqual(expect.arrayContaining(['Zone around them', 'Connect a → c', 'Align in a row', 'Duplicate', 'Delete', 'Show from here', 'Hide from here']))
-    ;[...document.querySelectorAll<HTMLButtonElement>('.ed-actions button')].find((b) => b.textContent === 'Connect a → c')!.click()
+    expect(buttons).toEqual(expect.arrayContaining(['Zone around them', 'Connect A → C', 'Line up in a row', 'Make copies', 'Delete', 'Show from this step', 'Hide from this step']))
+    ;[...document.querySelectorAll<HTMLButtonElement>('.ed-actions button')].find((b) => b.textContent === 'Connect A → C')!.click()
     expect(store.scene.edges!.aC).toEqual({ from: 'a', to: 'c' })
   })
 
@@ -302,8 +389,8 @@ describe('selection of several and problems', () => {
     const problems = collectProblems(store.scene)
     expect(problems.some((p) => p.level === 'error' && p.id === 'a')).toBe(true)
     inspector.setProblems(problems)
-    expect(byKey('tab:problems').textContent).toBe(`Problems (${problems.length})`)
     inspector.show('problems')
+    expect(document.querySelector('.ed-title')?.textContent).toBe('Things to check')
     const index = problems.findIndex((p) => p.id === 'a')
     byKey(`problem:${index}`).click()
     expect(store.selection).toEqual(['a'])

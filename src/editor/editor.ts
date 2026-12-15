@@ -24,14 +24,25 @@ export type Unmount = () => Promise<boolean>
 const PROBLEMS_DELAY_MS = 150
 /** What the mouse and the keyboard do, for the "?" button. Keep in step with `onKey` below and with canvas.ts. */
 const HELP = [
-  'Click selects, Shift+click adds to the selection, Shift+drag on empty paper selects a region. Drag empty paper to pan, wheel to zoom.',
-  'Drag a node to move it (snaps to 0.1 cell; Shift 0.5, Alt free). Drag the corner square to resize, the round arrow handle onto another node to connect them. Drag a zone by its border or label to move its nodes.',
-  'Double-click an element to edit its label. Double-click an edge to add a waypoint, drag a waypoint to move it, double-click it to remove it.',
-  'Palette: click a component to add it in view, or drag it to its place. "/" searches.',
-  'Arrows nudge the selected nodes (Shift: bigger steps); with nothing selected, Left and Right change the step, as PageUp and PageDown always do.',
-  'Delete removes the selection. Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+D duplicate, Ctrl+A select all nodes, Esc clear the selection, G grid, 0 fit, Ctrl+S save now.',
-  'Faded elements are hidden in the current step: select one and tick Visible to show it from this step on.',
+  'Click a thing to select it. Shift+click selects several; Shift+drag on empty paper selects everything in the box. Drag empty paper to move the view, the wheel zooms.',
+  'Drag a block to move it (Shift: bigger jumps, Alt: freely). Drag its corner square to resize it, and its round arrow button onto another block to connect them. Drag a zone by its border or its name.',
+  'Double-click anything to rename it. Double-click an arrow to add a bend point; drag the point to move it, double-click it to remove it.',
+  'Left side: click a block to add it, or drag it to its place. "/" jumps to the search.',
+  'Arrow keys nudge the selected blocks; with nothing selected, Left and Right change the step (PageUp and PageDown always do).',
+  'Delete removes what is selected. Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+D copy, Ctrl+A select all blocks, Esc select nothing, G grid, 0 fit to the screen, Ctrl+S save now.',
+  'Faded things are hidden in the current step. "Show or hide things" in the step panel switches them by clicking on the picture.',
 ]
+
+/** A button that opens a short list of the rarer actions. A null entry draws a line between groups. */
+function menu(caption: string, items: (HTMLElement | null)[]): HTMLDetailsElement {
+  const box = h('details', 'ed-menu')
+  box.appendChild(h('summary', 'btn ed-btn', caption))
+  const list = box.appendChild(h('div', 'ed-menu-list'))
+  for (const item of items) list.appendChild(item ?? h('hr', 'ed-menu-rule'))
+  list.addEventListener('click', () => { box.open = false })
+  return box
+}
+
 /**
  * Whether scene files were created, moved or deleted since the page loaded. The page's own scene
  * list is read once, so leaving the editor then means reloading the page.
@@ -52,10 +63,16 @@ function message(root: HTMLElement, title: string, lines: string[], actions: HTM
 }
 
 /** Ask for an id and a title and create the scene; opens its editor. `ids` are the ids taken. */
+/** A file name made from a scene's name: "My first scene" gives "my-first-scene". Empty when the name has no Latin letters or digits. */
+export const fileName = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')
+
 export async function newScene(ids: string[], suggestion = ''): Promise<void> {
   const values = await prompt('New scene', [
-    { name: 'id', label: 'Id', value: suggestion, placeholder: 'my-scene', help: 'The file name under src/scenes and the address of the scene. Ids starting with work/ are private (git-ignored).' },
-    { name: 'title', label: 'Title', placeholder: 'What the scene explains' },
+    { name: 'title', label: 'Name', placeholder: 'What the scene explains' },
+    {
+      name: 'id', label: 'File name (id)', value: suggestion, placeholder: 'my-scene', from: (v) => fileName(v.title),
+      help: 'Small letters, digits and dashes. It becomes the file under src/scenes and the address of the scene. Start it with work/ to keep the scene private (git-ignored).',
+    },
   ], 'Create', (v) => sceneIdProblem(v.id) ?? (ids.includes(v.id) ? 'a scene with this id already exists' : null))
   if (!values) return
   const res = await call('create', { id: values.id, title: values.title })
@@ -162,25 +179,34 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
 
   // ---- toolbar ---------------------------------------------------------------------------------------
   const viewLink = toolbar.appendChild(h('a', 'btn ed-btn', '← View'))
-  viewLink.title = 'Open the scene in the viewer'
-  const title = toolbar.appendChild(h('span', 'ed-scene-title'))
+  viewLink.title = 'See the scene as viewers do'
+  const title = toolbar.appendChild(button('', () => inspector.show('scene'), { cls: 'ed-scene-title', title: 'Scene settings: its name, description and file name' }))
   const undo = toolbar.appendChild(button('Undo', () => store.undo(), { title: 'Undo (Ctrl+Z)' }))
   const redo = toolbar.appendChild(button('Redo', () => store.redo(), { title: 'Redo (Ctrl+Shift+Z)' }))
-  toolbar.appendChild(button('Fit', () => canvas.fit(), { title: 'Fit the scene into view (0)' }))
-  const grid = toolbar.appendChild(button('Grid', () => toggleGrid(), { title: 'Show or hide the grid (G)' }))
-  const flows = toolbar.appendChild(button('Flows', () => {
-    canvas.setPlay(!canvas.playFlows)
-    syncToolbar()
-  }, { title: 'Play or stop the packets of this step' }))
-  toolbar.appendChild(button('?', () => void ask('Mouse and keys', HELP, [{ label: 'Close', value: null, primary: true }], null), { title: 'Mouse and keys' }))
   toolbar.appendChild(h('span', 'ed-spacer'))
   const status = toolbar.appendChild(h('span', 'ed-status'))
   status.setAttribute('role', 'status')
   const saveNow = toolbar.appendChild(button('Save', () => void store.save(), { title: 'Save now (Ctrl+S)' }))
-  const problemsBtn = toolbar.appendChild(button('Problems', () => inspector.show('problems'), { cls: 'ed-problems-btn' }))
-  toolbar.appendChild(button('New…', () => void newScene(ids), { title: 'Create another scene' }))
-  toolbar.appendChild(button('Duplicate…', () => void duplicateScene(), { title: 'Copy this scene under a new id' }))
-  toolbar.appendChild(button('Delete…', () => void deleteScene(), { cls: 'danger', title: 'Delete this scene (the file is kept in .trash/)' }))
+  const problemsBtn = toolbar.appendChild(button('', () => inspector.show('problems'), { cls: 'ed-problems-btn' }))
+  const flows = toolbar.appendChild(button('Play movement', () => {
+    canvas.setPlay(!canvas.playFlows)
+    syncToolbar()
+  }, { title: 'Play or stop the moving dots of this step' }))
+  const grid = button('', () => toggleGrid(), { title: 'Show or hide the grid (G)' })
+  const more = toolbar.appendChild(menu('More ▾', [
+    button('Fit the picture to the screen', () => canvas.fit(), { title: 'Fit the picture to the screen (0)' }),
+    grid,
+    button('Scene settings', () => inspector.show('scene')),
+    button('Mouse and keys', () => void ask('Mouse and keys', HELP, [{ label: 'Close', value: null, primary: true }], null)),
+    null,
+    button('New scene…', () => void newScene(ids), { title: 'Create another scene' }),
+    button('Copy this scene…', () => void duplicateScene(), { title: 'Copy this scene under a new file name' }),
+    button('Delete this scene…', () => void deleteScene(), { cls: 'danger', title: 'Delete this scene (the file is kept in .trash/)' }),
+  ]))
+  const closeMenu = (e: Event) => {
+    if (more.open && e.target instanceof Node && !more.contains(e.target)) more.open = false
+  }
+  window.addEventListener('pointerdown', closeMenu, true)
 
   const toggleGrid = () => {
     canvas.setGrid(!canvas.showGrid)
@@ -192,11 +218,11 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
     document.title = `Edit: ${store.scene.title || store.scene.id}`
     undo.disabled = !store.canUndo
     redo.disabled = !store.canRedo
-    grid.setAttribute('aria-pressed', String(canvas.showGrid))
+    grid.textContent = canvas.showGrid ? 'Hide the grid' : 'Show the grid'
     flows.setAttribute('aria-pressed', String(canvas.playFlows))
     const s = store.status
     status.className = `ed-status is-${s.kind}`
-    status.textContent = s.kind === 'saved' ? 'Saved' : s.kind === 'dirty' ? 'Unsaved…' : s.kind === 'saving' ? 'Saving…' : s.message
+    status.textContent = s.kind === 'saved' ? 'Saved' : s.kind === 'dirty' ? 'Saving soon…' : s.kind === 'saving' ? 'Saving…' : s.message
     status.title = s.kind === 'error' || s.kind === 'blocked' ? s.message : ''
     saveNow.hidden = s.kind === 'saved' || s.kind === 'saving'
   }
@@ -209,8 +235,10 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
     inspector.setProblems(problems)
     canvas.setProblems(new Set(errors.flatMap((p) => (p.id === undefined ? [] : [p.id]))))
     const warnings = problems.length - errors.length
-    problemsBtn.textContent = problems.length === 0 ? 'No problems'
-      : [errors.length ? `${errors.length} error${errors.length === 1 ? '' : 's'}` : '', warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')
+    // Nothing to say when all is well; what must be fixed comes before what is only worth a look.
+    problemsBtn.hidden = problems.length === 0
+    problemsBtn.textContent = errors.length ? `${errors.length} to fix` : `${warnings} to check`
+    problemsBtn.title = 'Things the checks found in this scene'
     problemsBtn.classList.toggle('has-errors', errors.length > 0)
     problemsBtn.classList.toggle('has-warnings', errors.length === 0 && warnings > 0)
   }
@@ -230,15 +258,15 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
 
   // ---- scene files -----------------------------------------------------------------------------------
   async function duplicateScene(): Promise<void> {
-    const values = await prompt('Duplicate the scene', [
-      { name: 'id', label: 'Id of the copy', value: `${store.fileId}-copy` },
-      { name: 'title', label: 'Title', value: `${store.scene.title} (copy)` },
-    ], 'Duplicate', (v) => sceneIdProblem(v.id) ?? (ids.includes(v.id) ? 'a scene with this id already exists' : null))
+    const values = await prompt('Copy the scene', [
+      { name: 'id', label: 'File name (id) of the copy', value: `${store.fileId}-copy` },
+      { name: 'title', label: 'Name', value: `${store.scene.title} (copy)` },
+    ], 'Copy', (v) => sceneIdProblem(v.id) ?? (ids.includes(v.id) ? 'a scene with this id already exists' : null))
     if (!values) return
     await store.save()
     const res = await call('duplicate', { id: store.fileId, newId: values.id, title: values.title })
     if (res.status !== 200) {
-      await ask('The scene was not duplicated', [String(res.body.error ?? `the server answered ${res.status}`)], [{ label: 'OK', value: null, primary: true }], null)
+      await ask('The scene was not copied', [String(res.body.error ?? `the server answered ${res.status}`)], [{ label: 'OK', value: null, primary: true }], null)
       return
     }
     filesChanged = true
@@ -274,6 +302,10 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
   }
   const onKey = (e: KeyboardEvent) => {
     if (document.querySelector('dialog[open]')) return
+    if (more.open && e.key === 'Escape') {
+      more.open = false
+      return
+    }
     const mod = e.ctrlKey || e.metaKey
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     if (mod && key === 's') {
@@ -322,6 +354,7 @@ async function open(root: HTMLElement, id: string, step: number, alive: () => bo
 
   return async () => {
     window.removeEventListener('keydown', onKey)
+    window.removeEventListener('pointerdown', closeMenu, true)
     window.removeEventListener('beforeunload', onUnload)
     if (problemsTimer) clearTimeout(problemsTimer)
     await store.save()

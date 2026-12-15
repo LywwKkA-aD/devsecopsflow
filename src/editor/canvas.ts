@@ -62,6 +62,7 @@ export class Canvas {
   private lines: Record<string, Point[]> = {}
   private drag: Drag | null = null
   private picking: Picking | null = null
+  private toggling: ((id: string) => void) | null = null
   private problems = new Set<string>()
   private renderQueued = false
   private raf = 0
@@ -144,6 +145,13 @@ export class Canvas {
   setPicking(p: Picking | null): void {
     this.picking = p
     this.svg.classList.toggle('is-picking', p !== null)
+    this.drawOverlay()
+  }
+
+  /** Enter or leave click-to-toggle: a click on an element goes to `onToggle` instead of selecting it. */
+  setToggling(onToggle: ((id: string) => void) | null): void {
+    this.toggling = onToggle
+    this.svg.classList.toggle('is-toggling', onToggle !== null)
     this.drawOverlay()
   }
 
@@ -252,7 +260,7 @@ export class Canvas {
         o.appendChild(svgEl('polyline', { class: 'ed-sel-edge', points: this.lines[id].map((p) => `${p.x},${p.y}`).join(' ') }))
       }
     }
-    if (sel.length === 1 && !this.picking) {
+    if (sel.length === 1 && !this.picking && !this.toggling) {
       const id = sel[0]
       const kind = ops.kindOf(scene, id)
       if (kind === 'node' && this.rects[id]) {
@@ -261,12 +269,12 @@ export class Canvas {
           class: 'ed-handle ed-handle-resize', 'data-handle': 'resize', x: r.x + r.w + 5 - 5 * px, y: r.y + r.h + 5 - 5 * px, width: 10 * px, height: 10 * px,
         }))
         grip.appendChild(svgEl('title')).textContent = 'Drag to resize'
-        const cx = r.x + r.w + 5 + 14 * px
+        const cx = r.x + r.w + 5 + 17 * px
         const cy = r.y + r.h / 2
         const plug = o.appendChild(svgEl('g', { class: 'ed-handle ed-handle-connect', 'data-handle': 'connect' }))
-        plug.appendChild(svgEl('circle', { cx, cy, r: 9 * px }))
-        plug.appendChild(svgEl('path', { d: `M${cx - 4 * px} ${cy}H${cx + 4 * px}M${cx + 1 * px} ${cy - 3 * px}L${cx + 4 * px} ${cy}L${cx + 1 * px} ${cy + 3 * px}` }))
-        plug.appendChild(svgEl('title')).textContent = 'Drag to another node to connect them'
+        plug.appendChild(svgEl('circle', { cx, cy, r: 12 * px }))
+        plug.appendChild(svgEl('path', { d: `M${cx - 6 * px} ${cy}H${cx + 6 * px}M${cx + 2 * px} ${cy - 4 * px}L${cx + 6 * px} ${cy}L${cx + 2 * px} ${cy + 4 * px}` }))
+        plug.appendChild(svgEl('title')).textContent = 'Drag onto another block to connect them'
       } else if (kind === 'edge' && this.lines[id]) {
         const via = scene.edges?.[id]?.via ?? []
         via.forEach(([c, r], i) => {
@@ -345,6 +353,13 @@ export class Canvas {
     if (this.picking) {
       if (hit?.id && this.picking.candidates.includes(hit.id)) this.picking.onPick(hit.id)
       e.preventDefault()
+      return
+    }
+    if (this.toggling) {
+      if (hit?.id) {
+        this.toggling(hit.id)
+        e.preventDefault()
+      }
       return
     }
     const start = { x: e.clientX, y: e.clientY }
@@ -519,7 +534,7 @@ export class Canvas {
   }
 
   private onDouble(e: MouseEvent): void {
-    if (this.picking) return
+    if (this.picking || this.toggling) return
     const hit = this.hitOf(e.target)
     const store = this.store
     const scene = store.scene

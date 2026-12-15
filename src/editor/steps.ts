@@ -1,4 +1,4 @@
-/** The strip under the canvas: the steps of the scene, in order. Click to stand on one; add, copy, move and delete. */
+/** The strip under the picture: the steps of the scene in order, like slides. Click to stand on one, drag to reorder; add, copy, move and delete. */
 import { h } from '../ui/dom'
 import { button } from './forms'
 import * as ops from './ops'
@@ -8,6 +8,7 @@ export class StepStrip {
   readonly el: HTMLElement
   private readonly list: HTMLElement
   private readonly tools: HTMLElement
+  private readonly adder: HTMLElement
   private readonly off: () => void
   /** The step being dragged to a new place. */
   private dragging: number | null = null
@@ -15,8 +16,11 @@ export class StepStrip {
   constructor(host: HTMLElement, private readonly store: Store) {
     this.el = host.appendChild(h('nav', 'ed-steps'))
     this.el.setAttribute('aria-label', 'Steps')
-    this.tools = this.el.appendChild(h('div', 'ed-steps-tools'))
+    this.el.appendChild(h('span', 'ed-steps-caption', 'Steps'))
     this.list = this.el.appendChild(h('ol', 'ed-steps-list'))
+    // Outside the list, which scrolls when there are many steps: adding one is always in reach.
+    this.adder = this.el.appendChild(h('div', 'ed-step-add'))
+    this.tools = this.el.appendChild(h('div', 'ed-steps-tools'))
     this.off = store.on((c) => {
       if (c.transient || !(c.scene || c.step)) return
       this.render()
@@ -35,15 +39,16 @@ export class StepStrip {
     const i = store.step
     const active = document.activeElement instanceof HTMLElement && this.el.contains(document.activeElement) ? document.activeElement.dataset.key : undefined
     const n = scene.steps.length
+    const add = button('+ Add step', () => {
+      const made = ops.insertStep(scene, i)
+      store.commit(made.scene, { step: made.index })
+    }, { cls: 'primary', title: 'Add an empty step after this one', key: 'steps:add' })
     this.tools.replaceChildren(
-      button('+ step', () => {
-        const made = ops.insertStep(scene, i)
-        store.commit(made.scene, { step: made.index })
-      }, { title: 'Add an empty step after this one', key: 'steps:add' }),
+      h('span', 'ed-steps-caption', `Step ${i + 1}:`),
       button('Copy', () => {
         const made = ops.duplicateStep(scene, i)
         store.commit(made.scene, { step: made.index })
-      }, { title: 'Copy this step (its text and flows) after it', key: 'steps:copy' }),
+      }, { title: 'Copy this step (its text and movement) after it', key: 'steps:copy' }),
       button('←', () => store.commit(ops.moveStep(scene, i, i - 1), { step: i - 1 }), { title: 'Move this step earlier', key: 'steps:left', disabled: i === 0 }),
       button('→', () => store.commit(ops.moveStep(scene, i, i + 1), { step: i + 1 }), { title: 'Move this step later', key: 'steps:right', disabled: i === n - 1 }),
       button('Delete', () => {
@@ -84,6 +89,7 @@ export class StepStrip {
       })
       return li
     })
+    this.adder.replaceChildren(add)
     this.list.replaceChildren(...items)
     if (active) this.el.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)?.focus({ preventScroll: true })
     this.list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

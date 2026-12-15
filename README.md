@@ -164,23 +164,26 @@ A broken scene never renders silently wrong: the viewer shows an error overlay l
 
 ## Editor
 
-`npm run dev`, then **Edit** in a scene's panel, **+ New scene** on the index, or `#/edit/<scene-id>`. Everything a scene file can hold can be set here; nothing is reachable only from code.
+`npm run dev`, then **Edit** in a scene's panel, **+ New scene** on the index, or `#/edit/<scene-id>`. The editor shows a few things at a time, named in plain words (a node is a *block*, an edge an *arrow*, a flow *movement*), and keeps the rest one click away under **More options**. Everything a scene file can hold can still be set here; nothing is reachable only from code.
 
-- **Canvas**: the real drawing at the current step. Drag nodes (snaps to 0.1 cell; Shift 0.5, Alt free), drag the corner handle to resize and the round handle onto another node to connect them. Click an edge to select it, double-click it to add a waypoint, drag waypoints. Drag a zone by its border to move its nodes. Shift+click adds to the selection, Shift+drag on empty paper selects a region. Elements hidden in the current step are faded, not gone.
-- **Palette** (left): every component with search (`/`). Click to add one in view, or drag it to its place.
-- **Inspector** (right): *Selection* has every field of the selected node, edge or zone (or of the scene when nothing is selected), its id (renaming updates every reference), and what it does in the current step: visible, state, tags, label. *Step* has every field of the current step, flows and sequences with all their options included; a flow's path is picked by clicking nodes on the canvas. *Problems* lists validation errors and warnings; a click goes to the element or step.
-- **Step strip** (bottom): add, copy, reorder (buttons or drag), delete.
-- **Toolbar**: undo/redo, fit, grid, play or stop the flows, save state, and New / Duplicate / Delete for scene files.
+- **Picture** (middle): the real drawing at the current step. Drag blocks (snaps to 0.1 cell; Shift 0.5, Alt free), drag the corner handle to resize and the round arrow button onto another block to connect them. Double-click anything to rename it. Click an arrow to select it, double-click it to add a bend point, drag bend points. Drag a zone by its border to move its blocks. Shift+click adds to the selection, Shift+drag on empty paper selects a region. What is hidden in the current step is faded, not gone.
+- **Add a block** (left): the most used blocks, then every category folded, and a search over all of them (`/`). Click a block to add it in view, or drag it to its place.
+- **Panel** (right): one thing at a time.
+  - Nothing selected: the current **step**. Its title and text, *Show or hide things* (then every click on the picture shows or hides that thing in this step), and its movement: *Add movement*, then click the blocks the dot visits.
+  - Something selected: its name, its look, and what it does in this step (visible or hidden, status, tags). *Done* goes back to the step.
+  - **More options** in each of these holds every other field, the most used on top: size, links to other scenes, position, id (renaming updates every reference), the sequence, metrics, camera focus and so on.
+- **Steps** (bottom): click to stand on one, drag to reorder, *+ Add step*; copy, move and delete for the current one.
+- **Top bar**: back to the viewer, the scene's name (opens its settings), undo and redo, the save state, what the checks found (only when there is something; a click on an entry goes there), play or stop the movement. **More** has fit to screen, the grid, mouse and keys, and new, copy and delete for scene files.
 
 | Key | Action |
 | --- | --- |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Delete | Delete the selection (with everything that refers to it) |
-| Arrows | Nudge the selected nodes by 0.1 cell (Shift: 0.5). With nothing selected, Left / Right change the step |
+| Arrows | Nudge the selected blocks by 0.1 cell (Shift: 0.5). With nothing selected, Left / Right change the step |
 | PageUp / PageDown | Previous / next step |
-| Ctrl+D, Ctrl+A | Duplicate the selected nodes, select all nodes |
-| Esc | Leave a text field, cancel path picking, clear the selection |
-| `G`, `0`, `/` | Grid, fit, search the palette |
+| Ctrl+D, Ctrl+A | Copy the selected blocks, select all blocks |
+| Esc | Leave a text field, stop picking a route or showing and hiding, clear the selection |
+| `G`, `0`, `/` | Grid, fit, search the blocks |
 | Ctrl+S | Save now (saving is automatic half a second after a change) |
 
 Saving patches the scene file: only the values that changed are rewritten, so comments, shared catalogs and the layout of the file survive, and a person and an agent can take turns on the same file. After each write the file is evaluated and compared with what the editor holds; if they differ the old content is put back. When a change touches a value the file computes (a variable, a call, a spread), the editor asks before replacing it with plain data. A file changed outside the editor reloads the page. Deleted scenes are moved to `.trash/scenes/` (git-ignored), never removed.

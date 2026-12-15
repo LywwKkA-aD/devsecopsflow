@@ -91,6 +91,7 @@ For a field whose value is a list or a map, or that depends on the scene:
    ```
    Give every input a `data-key` (the helpers in `forms.ts` take it as their first argument): the pane is rebuilt after each change and finds the focused input again by that key. Pass `true` as the second argument of `set` when the change comes from typing, so the text is kept as typed and the edit merges into one undo step.
 3. A change to the scene goes through a function in `src/editor/ops.ts` (pure: scene in, scene out), which is where its test goes.
+4. A new field waits under "More options" unless its entry in `fields.ts` says `basic: true`. Keep it there unless people will change it nearly every time: the panel is easy to read because each form starts with at most three fields (a test counts them). The order of a table in `fields.ts` is the order on screen, so place the field by how often it is used: the top of "More options" is for what people reach for most.
 
 ## A lint rule
 

@@ -100,6 +100,8 @@ export function selectInput<V>(key: string, options: Option<V>[], current: V, on
     }
     g.appendChild(opt)
   })
+  // Said again on the finished list: not every DOM keeps `selected` of an option that was set before it was added.
+  sel.value = String(all.findIndex((o) => o.value === current))
   sel.addEventListener('change', () => {
     const picked = all[Number(sel.value)]
     if (picked) onPick(picked.value)
@@ -116,6 +118,43 @@ export function addSelect<V>(key: string, prompt: string, options: Option<V>[], 
   sel.classList.add('ed-add')
   sel.disabled = options.length === 0
   return sel
+}
+
+/**
+ * A few choices side by side, the current one pressed: quicker to read and to hit than a dropdown.
+ * With `swatch` every choice that has a value is a color dot (the values are tone names). A current
+ * value that is not among the options is shown as itself unless `strict`.
+ */
+export function choice<V>(key: string, options: Option<V>[], current: V, onPick: (v: V) => void, opts: { swatch?: boolean; strict?: boolean } = {}): HTMLElement {
+  const all = opts.strict || options.some((o) => o.value === current) ? options : [...options, { label: String(current), value: current }]
+  const box = h('div', 'ed-choice')
+  box.setAttribute('role', 'radiogroup')
+  for (const o of all) {
+    const dot = opts.swatch === true && o.value !== undefined
+    const b = box.appendChild(h('button', dot ? `ed-choice-btn is-swatch tone-${String(o.value)}` : 'ed-choice-btn', dot ? '' : o.label))
+    b.type = 'button'
+    b.dataset.key = `${key}=${o.label}`
+    b.setAttribute('role', 'radio')
+    b.setAttribute('aria-checked', String(o.value === current))
+    if (dot) {
+      b.title = o.label
+      b.setAttribute('aria-label', o.label)
+    }
+    b.addEventListener('click', () => { if (o.value !== current) onPick(o.value) })
+  }
+  return box
+}
+
+/** Rarely needed controls, folded away under a caption. `onToggle` tells the owner, which remembers the state across re-renders. */
+export function fold(key: string, caption: string, open: boolean, onToggle: (open: boolean) => void, children: (HTMLElement | null | undefined | false)[]): HTMLDetailsElement {
+  const box = h('details', 'ed-more')
+  box.open = open
+  const summary = box.appendChild(h('summary', 'ed-more-summary', caption))
+  summary.dataset.key = key
+  box.addEventListener('toggle', () => onToggle(box.open))
+  const body = box.appendChild(h('div', 'ed-more-body'))
+  for (const c of children) if (c) body.appendChild(c)
+  return box
 }
 
 export function checkbox(key: string, label: string, checked: boolean, onToggle: (v: boolean) => void): HTMLElement {

@@ -1,7 +1,9 @@
 /**
- * The right-hand pane: every field of the selected element (or of the scene), what the element
- * does in the current step, the whole current step, and the list of problems. The forms are
- * generated from the tables in `fields.ts`; `WIDGETS` holds the controls that are more than one input.
+ * The right-hand pane. It shows one thing at a time: the current step when nothing is selected,
+ * the selected element otherwise, and on request the scene's settings or the list of problems.
+ * Each form starts with the few fields people change all the time; the rest is folded under
+ * "More options". The forms are generated from the tables in `fields.ts`; `WIDGETS` holds the
+ * controls that are more than one input.
  */
 import { variantsOf } from '../components/catalog'
 import { hasComponent, listComponents, REQUIRED_TYPES } from '../components/registry'
@@ -16,7 +18,7 @@ import {
   CALLOUT_FIELDS, EDGE_FIELDS, FLOW_FIELDS, GROUP_FIELDS, NODE_FIELDS, SCENE_FIELDS, STATE_OPTIONS, STEP_FIELDS,
   type CustomEditor, type FieldSpec,
 } from './fields'
-import { addSelect, button, checkbox, chips, group, numberInput, row, selectInput, textInput, type NumberOpts, type Option } from './forms'
+import { addSelect, button, checkbox, chips, choice, fold, group, numberInput, row, selectInput, textInput, type NumberOpts, type Option } from './forms'
 import * as ops from './ops'
 import type { Problem } from './problems'
 import type { Store } from './store'
@@ -28,7 +30,8 @@ export interface InspectorEnv {
   sceneIds(): string[]
 }
 
-export type Tab = 'element' | 'step' | 'problems'
+/** What the pane shows. `element` and `step` follow the selection; the other two are opened by hand. */
+export type Tab = 'element' | 'step' | 'problems' | 'scene'
 
 /** What a widget gets: the field, its value now, and how to change it. */
 export interface Ctx {
@@ -48,21 +51,43 @@ export interface Ctx {
 type Setter = (field: string, value: unknown, merge: string | undefined) => void
 type Widget = (this: Inspector, c: Ctx) => HTMLElement
 type Rec<T> = Record<string, T>
+interface Parts { basic: HTMLElement[]; more: HTMLElement[] }
 
-const KIND_NAME: Record<ops.Kind, string> = { node: 'Node', edge: 'Edge', group: 'Zone' }
-const KIND_GROUP: Record<ops.Kind, string> = { node: 'Nodes', edge: 'Edges', group: 'Zones' }
+const KIND_NAME: Record<ops.Kind, string> = { node: 'Block', edge: 'Arrow', group: 'Zone' }
+const KIND_GROUP: Record<ops.Kind, string> = { node: 'Blocks', edge: 'Arrows', group: 'Zones' }
 /** Custom editors that are one input, so their row can be a `<label>`. */
 const SINGLE = new Set<CustomEditor>(['component', 'variant', 'sceneLink', 'nodeRef', 'stringList', 'gridCell', 'body', 'flowAfter'])
+/** Statuses offered as buttons; the others are in the dropdown next to them. */
+const COMMON_STATES: NodeState[] = ['ok', 'warn', 'error']
+/** Where "the tips are closed" is remembered between visits. */
+const TIPS_KEY = 'devsecopsflow.editor.tips'
+const TIPS = [
+  'Add a block: click one on the left, or drag it onto the picture.',
+  'Connect two blocks: click a block, then drag its round arrow button onto another block.',
+  'Rename anything: double-click it.',
+  'Make a zone: hold Shift and drag around some blocks, then press "Zone around them".',
+  'Tell the story with the steps at the bottom: each one shows a part of the picture and a text.',
+  'A mistake? Press Undo. Everything saves by itself.',
+]
 const note = (text: string): HTMLElement => h('p', 'ed-note', text)
 const numeric = (s: string): boolean => /^-?\d+(\.\d+)?$/.test(s.trim())
+const tipsClosed = (): boolean => {
+  try {
+    return localStorage.getItem(TIPS_KEY) === 'closed'
+  } catch {
+    return false
+  }
+}
 
 export class Inspector {
   readonly el: HTMLElement
-  tab: Tab = 'element'
+  tab: Tab = 'step'
   private body: HTMLElement | null = null
   private problems: Problem[] = []
   private readonly open = new Set<string>()
   private pick: { list: ops.FlowList; index: number | null; path: string[] } | null = null
+  /** Click-to-show-or-hide is on: clicks on the picture switch visibility in the current step. */
+  private eye = false
   private typingKey: string | null = null
   private lastSelection = ''
   private lastStep: number
@@ -73,13 +98,16 @@ export class Inspector {
     this.el = host.appendChild(h('aside', 'ed-inspector'))
     this.el.setAttribute('aria-label', 'Properties')
     this.lastStep = env.store.step
+    this.lastSelection = env.store.selection.join('\n')
+    if (env.store.selection.length) this.tab = 'element'
+    if (!tipsClosed()) this.open.add('tips')
     this.off = env.store.on((c) => {
       if (c.transient || !(c.scene || c.step || c.selection)) return
       const store = env.store
       const sel = store.selection.join('\n')
       if (sel !== this.lastSelection) {
         this.lastSelection = sel
-        if (store.selection.length && !this.pick) this.tab = 'element'
+        if (!this.pick) this.tab = store.selection.length ? 'element' : 'step'
       }
       if (store.step !== this.lastStep) {
         this.lastStep = store.step
@@ -93,29 +121,28 @@ export class Inspector {
   destroy(): void {
     this.off()
     this.env.canvas.setPicking(null)
+    this.env.canvas.setToggling(null)
     this.el.remove()
   }
 
-  /** New check results. Only the tab caption changes unless the list itself is on screen: a re-render here would interrupt typing. */
+  /** New check results. The list is redrawn only when it is on screen: a re-render here would interrupt typing. */
   setProblems(problems: Problem[]): void {
     this.problems = problems
-    if (this.tab === 'problems') return this.render()
-    const tab = this.el.querySelector<HTMLElement>('[data-key="tab:problems"]')
-    if (!tab) return
-    tab.textContent = this.problemsCaption()
-    tab.classList.toggle('has-errors', problems.some((p) => p.level === 'error'))
+    if (this.tab === 'problems') this.render()
   }
 
-  private problemsCaption(): string {
-    return this.problems.length ? `Problems (${this.problems.length})` : 'Problems'
-  }
-
+  /** Show `tab`; `element` without a selection is the step. */
   show(tab: Tab): void {
-    this.tab = tab
+    this.tab = tab === 'element' && this.env.store.selection.length === 0 ? 'step' : tab
     this.render()
   }
 
-  /** Put the cursor into the label of `id` (a double click on the canvas). */
+  /** Back to what follows the selection. */
+  private home(): void {
+    this.show('element')
+  }
+
+  /** Put the cursor into the name of `id` (a double click on the canvas). */
   editLabel(id: string): void {
     const store = this.env.store
     const kind = ops.kindOf(store.scene, id)
@@ -128,12 +155,18 @@ export class Inspector {
     input?.select()
   }
 
-  /** Leave path picking; false when it was not on. */
+  /** Leave path picking or click-to-hide; false when neither was on. */
   cancelPick(): boolean {
-    if (!this.pick) return false
-    this.stopPick()
-    this.render()
-    return true
+    if (this.pick) {
+      this.stopPick()
+      this.render()
+      return true
+    }
+    if (this.eye) {
+      this.setEye(false)
+      return true
+    }
+    return false
   }
 
   // ---- plumbing --------------------------------------------------------------------------------------
@@ -166,29 +199,18 @@ export class Inspector {
     }
     const scroll = this.body?.scrollTop ?? 0
 
-    const tabs = h('div', 'ed-tabs')
-    tabs.setAttribute('role', 'tablist')
-    const errors = this.problems.filter((p) => p.level === 'error').length
-    const names: [Tab, string][] = [
-      ['element', this.env.store.selection.length ? 'Selection' : 'Scene'],
-      ['step', `Step ${this.step + 1}`],
-      ['problems', this.problemsCaption()],
-    ]
-    for (const [tab, label] of names) {
-      const b = tabs.appendChild(h('button', `ed-tab${tab === 'problems' && errors ? ' has-errors' : ''}`, label))
-      b.type = 'button'
-      b.dataset.key = `tab:${tab}`
-      b.setAttribute('role', 'tab')
-      b.setAttribute('aria-selected', String(this.tab === tab))
-      b.addEventListener('click', () => this.show(tab))
-    }
+    const head = h('div', 'ed-panel-head')
+    const { title, back } = this.heading()
+    head.appendChild(h('h2', 'ed-title', title))
+    if (back) head.appendChild(button(back, () => (this.tab === 'element' ? this.env.store.select([]) : this.home()), { key: 'panel:back', cls: 'ed-back' }))
     const body = h('div', 'ed-inspector-body')
-    body.setAttribute('role', 'tabpanel')
     if (this.pick) body.appendChild(this.pickBanner())
+    if (this.eye) body.appendChild(this.eyeBanner())
     if (this.tab === 'element') body.appendChild(this.elementTab())
     else if (this.tab === 'step') body.appendChild(this.stepTab())
+    else if (this.tab === 'scene') body.appendChild(this.sceneTab())
     else body.appendChild(this.problemsTab())
-    this.el.replaceChildren(tabs, body)
+    this.el.replaceChildren(head, body)
     this.body = body
     body.scrollTop = scroll
 
@@ -204,9 +226,28 @@ export class Inspector {
     }
   }
 
-  /** The form for one object, a row per entry of its field table. */
-  private fields(table: Rec<FieldSpec>, owner: object, scope: string, set: Setter, extra: Partial<Ctx> = {}): HTMLElement {
-    const box = h('div', 'ed-fields')
+  /** What the head of the pane says, and the caption of its way back (none for the step: that is home). */
+  private heading(): { title: string; back?: string } {
+    const store = this.env.store
+    if (this.tab === 'problems') return { title: 'Things to check', back: 'Back' }
+    if (this.tab === 'scene') return { title: 'Scene settings', back: 'Back' }
+    if (this.tab === 'step') return { title: `Step ${this.step + 1} of ${this.scene.steps.length}` }
+    const sel = store.selection
+    const kind = sel.length === 1 ? ops.kindOf(this.scene, sel[0]) : null
+    return { title: kind ? KIND_NAME[kind] : `${sel.length} things`, back: 'Done' }
+  }
+
+  /** The name a person knows an element by: its label, or its id when it has none. */
+  nameOf(id: string): string {
+    const scene = this.scene
+    const kind = ops.kindOf(scene, id)
+    const def = kind === 'node' ? scene.nodes[id] : kind === 'edge' ? scene.edges![id] : kind === 'group' ? scene.groups![id] : undefined
+    return def?.label || id
+  }
+
+  /** The controls of one object, a row per entry of its field table, split into the basic ones and the rest. */
+  private parts(table: Rec<FieldSpec>, owner: object, scope: string, set: Setter, extra: Partial<Ctx> = {}): Parts {
+    const out: Parts = { basic: [], more: [] }
     const rec = owner as Rec<unknown>
     for (const [field, spec] of Object.entries(table)) {
       const key = `${scope}.${field}`
@@ -217,9 +258,28 @@ export class Inspector {
           else set(field, value, undefined)
         },
       }
-      box.appendChild(this.control(ctx))
+      ;(spec.basic ? out.basic : out.more).push(this.control(ctx))
     }
-    return box
+    return out
+  }
+
+  /** Something folded away; whether it is open is remembered under `key` for as long as the editor is. */
+  more(key: string, caption: string, children: (HTMLElement | null | undefined | false)[]): HTMLElement {
+    return fold(key, caption, this.open.has(key), (open) => {
+      if (open) this.open.add(key)
+      else this.open.delete(key)
+      if (key === 'tips') {
+        try {
+          localStorage.setItem(TIPS_KEY, open ? 'open' : 'closed')
+        } catch { /* nowhere to remember it */ }
+      }
+    }, children)
+  }
+
+  /** A form: what is always in view, then `rest` under "More options" (`key` names that fold), in the order given. */
+  private form(key: string, inView: (HTMLElement | null | false)[], rest: (HTMLElement | null | false)[]): HTMLElement {
+    const folded = rest.filter(Boolean)
+    return group('ed-fields', ...inView, folded.length > 0 && this.more(key, 'More options', folded))
   }
 
   private control(c: Ctx): HTMLElement {
@@ -232,8 +292,10 @@ export class Inspector {
       return row(label, numberInput(c.key, typeof c.value === 'number' ? c.value : undefined, (v) => c.set(v), control), help)
     }
     if (control.kind === 'select') {
-      const options: Option<unknown>[] = control.options.map((o) => ({ label: String(o), value: o }))
+      const options: Option<unknown>[] = control.options.map((o) => ({ label: control.names?.[String(o)] ?? String(o), value: o }))
       if (control.unset !== undefined) options.unshift({ label: control.unset, value: undefined })
+      // A handful of choices are buttons side by side; a long list stays a dropdown.
+      if (control.swatch || options.length <= 5) return row(label, choice(c.key, options, c.value, (v) => c.set(v), { swatch: control.swatch }), help, true)
       return row(label, selectInput(c.key, options, c.value, (v) => c.set(v)), help)
     }
     if (control.kind === 'bool') {
@@ -257,7 +319,7 @@ export class Inspector {
     const add = (kind: ops.Kind, rec: Rec<{ label?: string }> | undefined) => {
       if (!kinds.includes(kind)) return
       for (const [id, def] of Object.entries(rec ?? {})) {
-        if (!skip.has(id)) out.push({ label: def.label && def.label !== id ? `${id} · ${def.label}` : id, value: id, group: kinds.length > 1 ? KIND_GROUP[kind] : undefined })
+        if (!skip.has(id)) out.push({ label: def.label && def.label !== id ? `${def.label} (${id})` : id, value: id, group: kinds.length > 1 ? KIND_GROUP[kind] : undefined })
       }
     }
     add('node', scene.nodes)
@@ -268,7 +330,7 @@ export class Inspector {
 
   idChips(key: string, ids: string[], onRemove: (id: string, i: number) => void): HTMLElement {
     const known = (id: string) => ops.kindOf(this.scene, id) !== null
-    return chips(key, ids.map((id) => ({ id, bad: !known(id) })), onRemove, (id) => { if (known(id)) this.env.store.select([id]) })
+    return chips(key, ids.map((id) => ({ id, label: known(id) ? this.nameOf(id) : id, bad: !known(id) })), onRemove, (id) => { if (known(id)) this.env.store.select([id]) })
   }
 
   /** A list of element ids: chips, a dropdown to add one, and a button to add what is selected. */
@@ -297,43 +359,44 @@ export class Inspector {
 
   // ---- element tab -----------------------------------------------------------------------------------
 
+  private sceneTab(): HTMLElement {
+    const scene = this.scene
+    const parts = this.parts(SCENE_FIELDS, scene, 'scene', (field, value, merge) => this.commit(ops.updateScene(scene, { [field]: value }), merge))
+    return group('ed-section',
+      this.form('more:scene', parts.basic, parts.more),
+    )
+  }
+
   private elementTab(): HTMLElement {
     const store = this.env.store
     const scene = this.scene
     const sel = store.selection
-    if (sel.length === 0) {
-      return group('ed-section',
-        h('h2', 'ed-title', 'Scene'),
-        note('Nothing is selected, so these are the scene\'s own settings. Click an element on the canvas to edit it.'),
-        this.fields(SCENE_FIELDS, scene, 'scene', (field, value, merge) => this.commit(ops.updateScene(scene, { [field]: value }), merge)),
-      )
-    }
+    if (sel.length === 0) return this.stepTab()
     if (sel.length > 1) return this.manyTab(sel)
     const id = sel[0]
     const kind = ops.kindOf(scene, id)!
-    const box = group('ed-section', h('h2', 'ed-title', `${KIND_NAME[kind]}`))
-    box.appendChild(this.idField(id, kind))
     const scope = `${kind}:${id}`
+    let parts: Parts
+    let lead: HTMLElement | null = null
+    const actions = h('div', 'ed-actions')
     if (kind === 'node') {
-      box.appendChild(this.fields(NODE_FIELDS, scene.nodes[id], scope, (f, v, m) => this.commit(ops.updateNode(scene, id, { [f]: v } as Partial<NodeDef>), m), { self: id }))
+      parts = this.parts(NODE_FIELDS, scene.nodes[id], scope, (f, v, m) => this.commit(ops.updateNode(scene, id, { [f]: v } as Partial<NodeDef>), m), { self: id })
+      actions.appendChild(button('Make a copy', () => this.duplicate([id]), { title: 'Make a copy (Ctrl+D)' }))
     } else if (kind === 'edge') {
-      box.appendChild(this.fields(EDGE_FIELDS, scene.edges![id], scope, (f, v, m) => this.commit(ops.updateEdge(scene, id, { [f]: v } as Partial<EdgeDef>), m), { self: id }))
+      const edge = scene.edges![id]
+      parts = this.parts(EDGE_FIELDS, edge, scope, (f, v, m) => this.commit(ops.updateEdge(scene, id, { [f]: v } as Partial<EdgeDef>), m), { self: id })
+      lead = note(`From ${this.nameOf(edge.from)} to ${this.nameOf(edge.to)}.`)
+      actions.appendChild(button('Turn around', () => this.commit(ops.reverseEdge(scene, id)), { title: 'Swap the two ends' }))
     } else {
-      box.appendChild(this.fields(GROUP_FIELDS, scene.groups![id], scope, (f, v, m) => this.commit(ops.updateGroup(scene, id, { [f]: v } as Partial<GroupDef>), m), { self: id }))
-    }
-    box.appendChild(this.inStep([id], kind))
-    const actions = box.appendChild(h('div', 'ed-actions'))
-    if (kind === 'node') {
-      actions.appendChild(button('Duplicate', () => this.duplicate([id]), { title: 'Duplicate (Ctrl+D)' }))
-    } else if (kind === 'edge') {
-      actions.appendChild(button('Reverse', () => this.commit(ops.reverseEdge(scene, id)), { title: 'Swap the two ends' }))
-    } else {
-      actions.appendChild(button('Select its nodes', () => store.select(ops.groupMembers(scene, id))))
+      parts = this.parts(GROUP_FIELDS, scene.groups![id], scope, (f, v, m) => this.commit(ops.updateGroup(scene, id, { [f]: v } as Partial<GroupDef>), m), { self: id })
+      actions.appendChild(button('Select its blocks', () => store.select(ops.groupMembers(scene, id))))
     }
     actions.appendChild(button(kind === 'group' ? 'Delete the zone' : 'Delete', () => this.commit(ops.removeIds(scene, [id])), {
-      cls: 'danger', title: kind === 'group' ? 'Delete the zone; its nodes stay' : 'Delete (Del)',
+      cls: 'danger', title: kind === 'group' ? 'Delete the zone; its blocks stay' : 'Delete (Del)',
     }))
-    return box
+    const inStep = this.inStep([id], kind)
+    // Under "More options": what the step does to it first (scenes use that a lot), the id last.
+    return group('ed-section', lead, this.form(`more:${kind}`, [...parts.basic, inStep.basic, actions], [...inStep.more, ...parts.more, this.idField(id, kind)]))
   }
 
   private idField(id: string, kind: ops.Kind): HTMLElement {
@@ -348,7 +411,7 @@ export class Inspector {
       }
       this.commit(ops.renameId(this.scene, id, to), undefined, { select: [to] })
     }, { lazy: true })
-    const wrap = row('Id', input, 'The name used in steps, flows and [[links]]. Renaming updates every reference.')
+    const wrap = row('Id', input, 'The name the scene file uses for it, in steps and [[links]]. Renaming updates every place.')
     wrap.appendChild(error)
     return wrap
   }
@@ -362,18 +425,17 @@ export class Inspector {
     const store = this.env.store
     const scene = this.scene
     const nodes = sel.filter((id) => ops.kindOf(scene, id) === 'node')
-    const box = group('ed-section', h('h2', 'ed-title', `${sel.length} elements`))
+    const box = group('ed-section')
     box.appendChild(this.idChips('many', sel, (id) => store.select(sel.filter((x) => x !== id))))
-    box.appendChild(this.inStep(sel, null))
     const actions = box.appendChild(h('div', 'ed-actions'))
     if (nodes.length >= 1) {
       actions.appendChild(button('Zone around them', () => {
         const made = ops.addGroup(scene, nodes, this.step)
         if (made) this.commit(made.scene, undefined, { select: [made.id] })
-      }, { title: 'Make a zone that holds the selected nodes' }))
+      }, { title: 'Draw a zone that holds the selected blocks' }))
     }
     if (nodes.length === 2) {
-      actions.appendChild(button(`Connect ${nodes[0]} → ${nodes[1]}`, () => {
+      actions.appendChild(button(`Connect ${this.nameOf(nodes[0])} → ${this.nameOf(nodes[1])}`, () => {
         const made = ops.addEdge(scene, nodes[0], nodes[1], this.step)
         if (made) this.commit(made.scene, undefined, { select: [made.id] })
       }))
@@ -389,40 +451,43 @@ export class Inspector {
         }
         this.commit(next)
       }
-      actions.appendChild(button('Align in a row', () => align(1), { title: `Give all the row of ${nodes[0]}` }))
-      actions.appendChild(button('Align in a column', () => align(0), { title: `Give all the column of ${nodes[0]}` }))
+      actions.appendChild(button('Line up in a row', () => align(1), { title: `Put all on the row of ${this.nameOf(nodes[0])}` }))
+      actions.appendChild(button('Line up in a column', () => align(0), { title: `Put all in the column of ${this.nameOf(nodes[0])}` }))
     }
-    if (nodes.length) actions.appendChild(button('Duplicate', () => this.duplicate(nodes), { title: 'Duplicate (Ctrl+D)' }))
+    if (nodes.length) actions.appendChild(button('Make copies', () => this.duplicate(nodes), { title: 'Make copies (Ctrl+D)' }))
     actions.appendChild(button('Delete', () => this.commit(ops.removeIds(scene, sel)), { cls: 'danger', title: 'Delete (Del)' }))
+    box.appendChild(this.inStep(sel, null).basic)
     return box
   }
 
-  /** What the selection does in the current step: visible or not, and for one element its state, tags and label. */
-  private inStep(ids: string[], kind: ops.Kind | null): HTMLElement {
+  /**
+   * What the selection does in the current step. `basic`: visible or hidden, for a block its
+   * status, and its tags. `more`: its name from this step on.
+   */
+  private inStep(ids: string[], kind: ops.Kind | null): { basic: HTMLElement; more: HTMLElement[] } {
     const scene = this.scene
     const i = this.step
     const step = scene.steps[i]
     const box = group('ed-substep', h('h3', 'ed-subtitle', `In step ${i + 1}`))
     const shown = ids.filter((id) => ops.isShown(scene, i, id))
-    if (ids.length === 1) {
-      const id = ids[0]
-      box.appendChild(checkbox(`instep:${id}.visible`, 'Visible', shown.length === 1, (v) => this.commit(ops.setShown(scene, i, ids, v))))
-      const first = scene.steps.findIndex((_, k) => ops.isShown(scene, k, id))
-      const edge = kind === 'edge' ? scene.edges![id] : null
-      const hiddenEnd = edge && shown.length === 1 ? [edge.from, edge.to].find((n) => !ops.isShown(scene, i, n)) : undefined
-      box.appendChild(h('small', 'ed-help',
-        hiddenEnd !== undefined ? `Not drawn yet: its end "${hiddenEnd}" is hidden in this step.`
-          : first === -1 ? 'Never shown: tick to show it from this step on.'
-            : shown.length ? `Shown since step ${first + 1}. Untick to hide it from this step on.` : `First shown in step ${first + 1}.`))
-    } else {
-      box.appendChild(h('small', 'ed-help', `${shown.length} of ${ids.length} visible in this step.`))
+    if (ids.length !== 1) {
+      box.appendChild(h('small', 'ed-help', `${shown.length} of ${ids.length} are visible in this step.`))
       box.appendChild(group('ed-inline',
-        button('Show from here', () => this.commit(ops.setShown(scene, i, ids, true))),
-        button('Hide from here', () => this.commit(ops.setShown(scene, i, ids, false))),
+        button('Show from this step', () => this.commit(ops.setShown(scene, i, ids, true))),
+        button('Hide from this step', () => this.commit(ops.setShown(scene, i, ids, false))),
       ))
-      return box
+      return { basic: box, more: [] }
     }
     const id = ids[0]
+    const visible: Option<boolean>[] = [{ label: 'Visible', value: true }, { label: 'Hidden', value: false }]
+    box.appendChild(choice(`instep:${id}.visible`, visible, shown.length === 1, (v) => this.commit(ops.setShown(scene, i, ids, v))))
+    const first = scene.steps.findIndex((_, k) => ops.isShown(scene, k, id))
+    const edge = kind === 'edge' ? scene.edges![id] : null
+    const hiddenEnd = edge && shown.length === 1 ? [edge.from, edge.to].find((n) => !ops.isShown(scene, i, n)) : undefined
+    box.appendChild(h('small', 'ed-help',
+      hiddenEnd !== undefined ? `Not drawn yet: "${this.nameOf(hiddenEnd)}" at its end is hidden in this step.`
+        : first === -1 ? 'It is in no step yet. "Visible" shows it from this step on.'
+          : shown.length ? (first === i ? 'It appears in this step.' : `It has been on the picture since step ${first + 1}.`) : `It appears in step ${first + 1}.`))
     let snap: ReturnType<typeof resolveSteps>[number] | undefined
     try {
       const snaps = resolveSteps(drawable(scene, hasComponent))
@@ -430,27 +495,37 @@ export class Inspector {
     } catch { /* the problems list says why */ }
     if (kind === 'node') {
       const own = step.state && Object.hasOwn(step.state, id) ? step.state[id] : undefined
-      const options: Option<NodeState | null | undefined>[] = [
-        { label: 'unchanged', value: undefined }, ...STATE_OPTIONS.map((s) => ({ label: s, value: s })), { label: 'none (clear the state)', value: null },
-      ]
       const now = snap && Object.hasOwn(snap.state, id) ? snap.state[id] : undefined
-      box.appendChild(row('State', selectInput(`instep:${id}.state`, options, own, (v) => this.commit(ops.setStepEffect(scene, i, 'state', id, v))),
-        own === undefined ? (now ? `Now "${now}", set in an earlier step or by a flow.` : 'No state so far.') : 'Stays until another step changes it.'))
+      const set = (v: NodeState | null | undefined) => this.commit(ops.setStepEffect(scene, i, 'state', id, v))
+      const key = `instep:${id}.state`
+      const common: Option<NodeState | null | undefined>[] = [{ label: 'no change', value: undefined }, ...COMMON_STATES.map((s) => ({ label: s, value: s }))]
+      const NONE = Symbol('other')
+      const rare: Option<NodeState | null | typeof NONE>[] = [
+        { label: 'other…', value: NONE },
+        ...STATE_OPTIONS.filter((s) => !COMMON_STATES.includes(s)).map((s) => ({ label: s, value: s })),
+        { label: 'none (take the status off)', value: null },
+      ]
+      const inRare = own !== undefined && rare.some((o) => o.value === own)
+      box.appendChild(row('Status', group('ed-status-pick',
+        choice(key, common, own, set, { strict: true }),
+        selectInput<NodeState | null | typeof NONE>(`${key}:other`, rare, inRare ? own : NONE, (v) => set(v === NONE ? undefined : v)),
+      ), own === undefined ? (now ? `Now "${now}", from an earlier step or a movement.` : 'How it looks from this step on: fine, in trouble, broken…') : 'Stays until another step changes it.', true))
     }
+    const more: HTMLElement[] = []
     if (kind !== 'edge') {
       const own = step.tags && Object.hasOwn(step.tags, id) ? step.tags[id] : undefined
       box.appendChild(row('Tags', this.tagsEditor(`instep:${id}.tags`, own, (v, typing) => {
         const run = () => this.commit(ops.setStepEffect(scene, i, 'tags', id, v), typing)
         if (typing) this.typing(typing, run)
         else run()
-      }), undefined, true))
+      }), own === undefined ? 'Small pills next to it, from this step on.' : undefined, true))
     }
     const label = step.labels && Object.hasOwn(step.labels, id) ? step.labels[id] : undefined
     const key = `instep:${id}.label`
-    box.appendChild(row('Label from this step', textInput(key, label ?? '', (v) => this.typing(key, () => this.commit(ops.setStepEffect(scene, i, 'labels', id, v === '' ? undefined : v), key)), {
-      placeholder: 'unchanged',
-    }), 'Replaces the label from this step on.'))
-    return box
+    more.push(row(`New name from step ${i + 1}`, textInput(key, label ?? '', (v) => this.typing(key, () => this.commit(ops.setStepEffect(scene, i, 'labels', id, v === '' ? undefined : v), key)), {
+      placeholder: 'the same name',
+    }), 'Replaces the name from this step on.'))
+    return { basic: box, more }
   }
 
   /** Tag pills for one element in one place: `undefined` = not touched here, `null` = cleared here. */
@@ -490,18 +565,69 @@ export class Inspector {
   private stepTab(): HTMLElement {
     const scene = this.scene
     const i = this.step
+    const step = scene.steps[i]
+    // A sequence that is in use is shown with the other movement; an empty one waits under "More options".
+    const table = step.sequence?.length ? { ...STEP_FIELDS, sequence: { ...STEP_FIELDS.sequence, basic: true } } : STEP_FIELDS
+    const parts = this.parts(table, step, 'step', (field, value, merge) => this.commit(ops.updateStep(scene, i, { [field]: value } as Partial<Step>), merge))
+    const [title, body, ...moves] = parts.basic
     return group('ed-section',
-      h('h2', 'ed-title', `Step ${i + 1} of ${scene.steps.length}`),
-      this.fields(STEP_FIELDS, scene.steps[i], 'step', (field, value, merge) => this.commit(ops.updateStep(scene, i, { [field]: value } as Partial<Step>), merge)),
+      group('ed-fields', title, body, this.visibleCard(), ...moves, this.more('more:step', 'More options', parts.more)),
+      this.more('tips', 'How do I…?', [group('ed-tips', ...TIPS.map((t) => h('p', 'ed-note', t)))]),
     )
+  }
+
+  /** How much of the picture this step shows, and the way to change that by clicking on the picture. */
+  private visibleCard(): HTMLElement {
+    const scene = this.scene
+    const i = this.step
+    const all = [...Object.keys(scene.nodes), ...Object.keys(scene.edges ?? {}), ...Object.keys(scene.groups ?? {})]
+    const shown = ops.shownAfter(scene, i)
+    const n = all.filter((id) => shown.has(id)).length
+    const text = all.length === 0 ? 'Nothing yet: add blocks from the left.'
+      : n === all.length ? 'Everything is visible in this step.'
+        : `${n} of ${all.length} things are visible in this step. The others are faded here and hidden in the viewer.`
+    return group('ed-field',
+      h('span', 'ed-label', 'On the picture'),
+      h('small', 'ed-help', text),
+      group('ed-inline',
+        button(this.eye ? 'Done' : 'Show or hide things', () => this.setEye(!this.eye), {
+          key: 'step:eye', cls: this.eye ? 'primary' : undefined, disabled: all.length === 0, title: 'Then click things on the picture to show or hide them in this step',
+        }),
+        n < all.length && button('Show everything', () => this.commit(ops.setShown(scene, i, all, true)), { key: 'step:showall' }),
+      ),
+    )
+  }
+
+  /** Turn click-to-show-or-hide on or off. It stays on from step to step, so a whole story can be gone through. */
+  private setEye(on: boolean): void {
+    this.eye = on
+    if (on) {
+      this.stopPick()
+      this.env.store.select([])
+      this.tab = 'step'
+    }
+    this.env.canvas.setToggling(on ? (id) => {
+      const scene = this.scene
+      this.commit(ops.setShown(scene, this.step, [id], !ops.isShown(scene, this.step, id)))
+    } : null)
+    this.render()
+  }
+
+  private eyeBanner(): HTMLElement {
+    const box = h('div', 'ed-pick-banner')
+    box.setAttribute('role', 'status')
+    box.appendChild(h('strong', undefined, 'Click things on the picture'))
+    box.appendChild(h('p', undefined, `A click shows or hides it in step ${this.step + 1}. Faded things are hidden.`))
+    box.appendChild(button('Done', () => this.setEye(false), { cls: 'primary', key: 'eye:done', title: 'Done (Esc)' }))
+    return box
   }
 
   private pickBanner(): HTMLElement {
     const p = this.pick!
     const box = h('div', 'ed-pick-banner')
     box.setAttribute('role', 'status')
-    box.appendChild(h('strong', undefined, p.path.length ? p.path.join(' → ') : 'Pick the path of the flow'))
-    box.appendChild(h('p', undefined, p.path.length === 0 ? 'Click the node the packet starts at.' : 'Click the next node (the ones it can reach are outlined), then Done.'))
+    box.appendChild(h('strong', undefined, p.path.length ? p.path.map((id) => this.nameOf(id)).join(' → ') : 'Where does it go?'))
+    box.appendChild(h('p', undefined, p.path.length === 0 ? 'Click the block where it starts.' : 'Click the next block (the ones it can reach are outlined), then Done.'))
     box.appendChild(group('ed-inline',
       button('Done', () => this.finishPick(), { cls: 'primary', key: 'pick:done', disabled: p.path.length < 2 }),
       button('Back one', () => {
@@ -515,6 +641,10 @@ export class Inspector {
   }
 
   startPick(list: ops.FlowList, index: number | null): void {
+    if (this.eye) {
+      this.eye = false
+      this.env.canvas.setToggling(null)
+    }
     this.pick = { list, index, path: [] }
     this.syncPick()
     this.render()
@@ -579,11 +709,11 @@ export class Inspector {
         button('×', without, { cls: 'ed-x', title: `Leave ${id} unchanged here`, key: `${key}:x` }),
       ))
     }
-    box.appendChild(addSelect(`${c.key}:add`, 'add an element…', this.idOptions(kinds, Object.keys(rec)), (id) => put({ ...rec, [id]: fresh(id) })))
+    box.appendChild(addSelect(`${c.key}:add`, 'add one…', this.idOptions(kinds, Object.keys(rec)), (id) => put({ ...rec, [id]: fresh(id) })))
     return box
   }
 
-  /** One flow as a collapsible card with every flow field. */
+  /** One movement as a card that opens: route, kind and text first, the rest under "More options". */
   flowCard(c: Ctx, list: ops.FlowList, flows: Flow[], index: number): HTMLElement {
     const scene = this.scene
     const i = this.step
@@ -598,7 +728,7 @@ export class Inspector {
     const summary = card.appendChild(h('summary'))
     summary.dataset.key = `${key}:summary`
     summary.appendChild(h('span', 'ed-flow-n', list === 'sequence' ? `${index + 1}.` : '•'))
-    summary.appendChild(h('span', 'ed-flow-path', flow.path.join(' → ') || 'no path'))
+    summary.appendChild(h('span', 'ed-flow-path', flow.path.map((id) => this.nameOf(id)).join(' → ') || 'no route yet'))
     summary.appendChild(h('span', 'ed-flow-kind', flow.kind ?? 'req'))
     const other: ops.FlowList = list === 'flows' ? 'sequence' : 'flows'
     const move = (to: ops.FlowList, j: number) => {
@@ -608,13 +738,9 @@ export class Inspector {
       this.open.add(`step.${to}[${landed}]`)
       this.commit(ops.moveFlow(scene, i, list, index, to, j))
     }
-    card.appendChild(group('ed-flow-tools',
-      button('↑', () => move(list, index - 1), { title: 'Move up', key: `${key}:up`, disabled: index === 0 }),
-      button('↓', () => move(list, index + 1), { title: 'Move down', key: `${key}:down`, disabled: index === flows.length - 1 }),
-      button(list === 'flows' ? 'To sequence' : 'To flows', () => move(other, Infinity), {
-        key: `${key}:swap`, title: list === 'flows' ? 'Run it one after another with the sequence' : 'Run it together with the other flows',
-      }),
-      button('Duplicate', () => {
+    const parts = this.parts(FLOW_FIELDS, flow, key, (field, value, merge) => this.commit(ops.updateFlow(scene, i, list, index, { [field]: value } as Partial<Flow>), merge), { flow: { list, index } })
+    const tools = group('ed-flow-tools',
+      button('Make a copy', () => {
         const { id: _id, ...copy } = flow
         this.open.add(`${c.key}[${flows.length}]`)
         this.commit(ops.addFlow(scene, i, list, structuredClone(copy)))
@@ -623,8 +749,15 @@ export class Inspector {
         this.open.delete(key)
         this.commit(ops.removeFlow(scene, i, list, index))
       }, { cls: 'danger', key: `${key}:del` }),
-    ))
-    card.appendChild(this.fields(FLOW_FIELDS, flow, key, (field, value, merge) => this.commit(ops.updateFlow(scene, i, list, index, { [field]: value } as Partial<Flow>), merge), { flow: { list, index } }))
+    )
+    const order = group('ed-flow-tools',
+      button('↑', () => move(list, index - 1), { title: 'Move up', key: `${key}:up`, disabled: index === 0 }),
+      button('↓', () => move(list, index + 1), { title: 'Move down', key: `${key}:down`, disabled: index === flows.length - 1 }),
+      button(list === 'flows' ? 'Play it in turn' : 'Play it with the others', () => move(other, Infinity), {
+        key: `${key}:swap`, title: list === 'flows' ? 'Move it to the ones that play one after another' : 'Move it to the ones that all start at once',
+      }),
+    )
+    card.appendChild(this.form('more:flow', [...parts.basic, tools], [...parts.more, order]))
     return card
   }
 
@@ -632,26 +765,27 @@ export class Inspector {
 
   private problemsTab(): HTMLElement {
     const store = this.env.store
-    const box = group('ed-section', h('h2', 'ed-title', 'Problems'))
+    const box = group('ed-section')
     if (this.problems.length === 0) {
-      box.appendChild(note('Nothing to fix: the scene is valid and the checks found nothing.'))
+      box.appendChild(note('Nothing to fix: the scene is fine.'))
       return box
     }
-    box.appendChild(note('Errors stop the scene from opening in the viewer. Warnings are things that usually look wrong.'))
+    box.appendChild(note('"Must fix" stops the scene from opening in the viewer. "Check" usually looks wrong. Click one to go there.'))
     const list = box.appendChild(h('ul', 'ed-problems'))
     this.problems.forEach((p, n) => {
       const li = list.appendChild(h('li', `ed-problem-item is-${p.level}`))
       const b = li.appendChild(h('button', 'ed-problem-go'))
       b.type = 'button'
       b.dataset.key = `problem:${n}`
-      b.appendChild(h('span', 'ed-problem-level', p.level))
-      b.appendChild(h('code', undefined, p.path))
+      b.appendChild(h('span', 'ed-problem-level', p.level === 'error' ? 'Must fix' : 'Check'))
       b.appendChild(h('span', 'ed-problem-text', p.message))
+      b.appendChild(h('code', undefined, p.path))
       b.addEventListener('click', () => {
-        if (p.id !== undefined) {
+        if (p.id !== undefined && ops.kindOf(store.scene, p.id)) {
           store.select([p.id])
           this.show('element')
         } else if (p.step !== undefined) {
+          store.select([])
           store.setStep(p.step)
           this.show('step')
         }
@@ -759,7 +893,7 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
 
   onCanvas(c) {
     const n = Array.isArray(c.value) ? c.value.length : Object.keys((c.value as object | undefined) ?? {}).length
-    return h('span', 'ed-static', c.field === 'steps' ? `${n}, edited in the strip below the canvas.` : `${n}, edited on the canvas.`)
+    return h('span', 'ed-static', c.field === 'steps' ? `${n}, in the strip below the picture.` : `${n}, on the picture.`)
   },
 
   body(c) {
@@ -784,7 +918,7 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
   show(c) {
     const all = c.value === '*'
     return group('ed-list',
-      checkbox(`${c.key}:all`, 'Everything ("*")', all, (v) => c.set(v ? '*' : undefined)),
+      checkbox(`${c.key}:all`, 'Everything', all, (v) => c.set(v ? '*' : undefined)),
       !all && this.idList(c, ['node', 'edge', 'group']),
     )
   },
@@ -848,8 +982,8 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
     const box = h('div', 'ed-flows')
     flows.forEach((_, n) => box.appendChild(this.flowCard(c, list, flows, n)))
     const canConnect = Object.keys(this.scene.edges ?? {}).length > 0
-    box.appendChild(button(list === 'flows' ? '+ flow' : '+ flow in the sequence', () => this.startPick(list, null), {
-      key: `${c.key}:add`, disabled: !canConnect, title: canConnect ? 'Then click the nodes it visits on the canvas' : 'A flow runs along edges: connect two nodes first',
+    box.appendChild(button(list === 'flows' ? '+ Add movement' : '+ Add one more in turn', () => this.startPick(list, null), {
+      key: `${c.key}:add`, disabled: !canConnect, title: canConnect ? 'Then click the blocks it visits on the picture' : 'Movement runs along arrows: connect two blocks first',
     }))
     return box
   },
@@ -864,10 +998,10 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
     return group('ed-list',
       this.idChips(c.key, path, (_, n) => c.set(path.filter((_, k) => k !== n))),
       group('ed-inline',
-        button('Pick on the canvas', () => this.startPick(flow.list, flow.index), { key: `${c.key}:pick` }),
+        button('Pick again on the picture', () => this.startPick(flow.list, flow.index), { key: `${c.key}:pick` }),
         !byEdges && addSelect(`${c.key}:add`, 'then to…', next.map((id) => ({ label: id, value: id })), (id) => c.set([...path, id])),
       ),
-      byEdges && note('This path is a list of edge ids: the packet follows those edges as drawn.'),
+      byEdges && note('This route is a list of arrows: the dot follows them as drawn.'),
     )
   },
 
@@ -875,7 +1009,7 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
     const step = this.scene.steps[this.step]
     const own = c.owner.id
     const ids = [...(step.flows ?? []), ...(step.sequence ?? [])].map((f) => f.id).filter((id): id is string => id !== undefined && id !== own)
-    const options: Option<unknown>[] = [{ label: 'nothing (starts on its own)', value: undefined }, ...[...new Set(ids)].map((id) => ({ label: id, value: id }))]
+    const options: Option<unknown>[] = [{ label: 'nothing (starts by itself)', value: undefined }, ...[...new Set(ids)].map((id) => ({ label: id, value: id }))]
     return selectInput(c.key, options, c.value, (v) => c.set(v))
   },
 
@@ -892,6 +1026,6 @@ export const WIDGETS: Record<CustomEditor, Widget> = {
       }
       return row(label, WIDGETS[editor].call(this, sub), undefined, true)
     }
-    return group('ed-arrive', part('state', 'stateMap', 'States'), part('tags', 'tagMap', 'Tags'), part('labels', 'labelMap', 'Labels'))
+    return group('ed-arrive', part('state', 'stateMap', 'Status'), part('tags', 'tagMap', 'Tags'), part('labels', 'labelMap', 'Names'))
   },
 }

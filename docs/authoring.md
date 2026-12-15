@@ -65,12 +65,13 @@ Things only eyes catch: labels that touch, an arrow that enters a node from an o
 
 `npm run dev`, open the scene and press Edit (or go to `#/edit/my-scene`).
 
-- Drag nodes (they snap to tenths of a cell, Shift: halves, Alt: free). Drag the corner to resize, the round handle to connect to another node.
-- Click selects; Shift+click adds; Shift+drag on empty paper selects a region. Double-click an element to edit its label, an edge to add a waypoint.
-- The palette on the left adds components: click, or drag to the place.
-- The right pane has every field of the selection and what it does in the current step (visible, state, tags, label); the Step tab has everything of the current step, flows included; Problems lists what `check` would say, and a click takes you there.
-- The strip at the bottom is the steps: add, copy, reorder, delete.
-- Elements hidden in the current step are drawn faded, so they can still be selected and shown.
+- Drag blocks (they snap to tenths of a cell, Shift: halves, Alt: free). Drag the corner to resize, the round arrow button onto another block to connect them.
+- Click selects; Shift+click adds; Shift+drag on empty paper selects a region. Double-click anything to rename it, an arrow to add a bend point.
+- The left side adds blocks: the most used ones are in view, the rest is folded by category and found by the search. Click one, or drag it to its place.
+- The right side shows one thing. With nothing selected it is the current step: title, text, "Show or hide things" (then click on the picture) and its movement. With something selected it is that thing: name, look, and whether it is visible and what status it has in this step. Every other field is under "More options".
+- The strip at the bottom is the steps: add, copy, reorder (drag), delete.
+- What is hidden in the current step is drawn faded, so it can still be selected and shown.
+- When the checks find something, a button in the top bar says how many; a click on an entry takes you there. They are what `check` would say.
 - Undo is Ctrl+Z. Saving is automatic.
 
 Changes go straight into the scene file. Only the changed values are rewritten; comments and the rest of the file stay as they were. If a value you change is computed by code in the file, the editor asks before replacing it with plain data.
