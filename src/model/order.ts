@@ -1,4 +1,4 @@
-import type { Callout, EdgeDef, Flow, GroupDef, NodeDef, Scene, Step, Tag } from './types'
+import type { Callout, EdgeDef, Effects, Flow, GroupDef, NodeDef, Scene, Step, Tag } from './types'
 
 /** A list of every key of `T`; leaving one out is a type error, so the lists follow the model. */
 const keys = <T>() => <const K extends readonly (keyof T)[]>(list: K & ([keyof T] extends [K[number]] ? unknown : never)): K => list
@@ -13,6 +13,9 @@ export const STEP_KEYS = keys<Step>()(['title', 'short', 'body', 'callout', 'sho
 export const FLOW_KEYS = keys<Flow>()(['id', 'path', 'kind', 'label', 'color', 'bounce', 'loop', 'count', 'rate', 'delay', 'after', 'on'])
 export const CALLOUT_KEYS = keys<Callout>()(['kind', 'text'])
 export const TAG_KEYS = keys<Tag>()(['text', 'tone'])
+export const GRID_KEYS = keys<NonNullable<Scene['grid']>>()(['cell'])
+export const ARRIVE_KEYS = keys<NonNullable<Flow['on']>>()(['arrive'])
+export const EFFECT_KEYS = keys<Effects>()(['state', 'tags', 'labels'])
 
 /** `obj` with its keys in `order` (then any others), without keys whose value is undefined. */
 export function orderKeys<T extends object>(obj: T, order: readonly PropertyKey[]): T {

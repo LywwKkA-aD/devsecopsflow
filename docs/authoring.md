@@ -45,10 +45,13 @@ Steps are cumulative. `show`, `hide`, `state`, `tags`, `labels` and `metrics` st
 
 ```
 npm run scene -- check my-scene
+npm run typecheck
 npm run scene -- describe my-scene
 ```
 
 `check` prints errors (the scene will not open: an unknown id, a flow with no edge under it, overlapping nodes) and warnings (it opens but looks wrong: a cut label, an edge across a node, an element no step shows). `npm run scene -- rules` explains each warning. Fix them; a warning left in place should be one you looked at and decided to keep.
+
+`typecheck` finds what `check` does not look for: a value of the wrong type, such as a number where a text belongs.
 
 `describe` prints a map of the grid and, per step, what appears, changes and flows. Read it top to bottom as the story it tells.
 

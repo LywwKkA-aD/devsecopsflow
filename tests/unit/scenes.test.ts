@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import '../../src/components'
 import { hasComponent } from '../../src/components/registry'
+import { sceneIdProblem } from '../../src/model/sceneId'
 import { validateLinks, validateScene } from '../../src/model/validate'
 import type { Scene } from '../../src/model/types'
 import { findScene, loadScenes } from '../../src/scenes'
@@ -25,6 +26,9 @@ describe('scene files', () => {
   })
   it.each(files)('%s has the id of its file path', (path, m) => {
     expect(m.default.id).toBe(idOf(path))
+  })
+  it.each(files)('%s has an id the app can open', (path) => {
+    expect(sceneIdProblem(idOf(path))).toBeNull()
   })
   // Only the folder keeps a scene out of public builds; `private` is the index label for it.
   it.each(files)('%s is labelled private exactly when it lives under work/', (path, m) => {

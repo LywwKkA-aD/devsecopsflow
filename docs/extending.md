@@ -47,11 +47,12 @@ A variant is another look of the same type (`variant: 'columnar'` on a `database
 A flow kind is what a packet looks like (`kind: 'query'`).
 
 1. `src/model/types.ts`: add the name to `FlowKind`.
-2. `src/render/flowKinds.ts`: add an entry to `FLOW_KINDS` with its shape (`dot`, `square`, `diamond`, `ring`, `envelope`, `cross`) and a label for the legend.
-3. `src/styles/theme.css`: add `--flow-<kind>` next to the others (it points at a tone's ink).
-4. `src/styles/app.css`: add the `.packet.kind-<kind>, .seq-marker.kind-<kind>` line next to the others.
+2. `src/model/validate.ts`: add it to `KIND_RECORD`, the list scenes are checked against.
+3. `src/render/flowKinds.ts`: add an entry to `FLOW_KINDS` with its shape (`dot`, `square`, `diamond`, `ring`, `envelope`, `cross`) and a label for the legend.
+4. `src/styles/theme.css`: add `--flow-<kind>` next to the others (it points at a tone's ink).
+5. `src/styles/app.css`: add the `.packet.kind-<kind>, .seq-marker.kind-<kind>` line next to the others.
 
-`npm run typecheck` fails until step 2 is done; the editor's Kind dropdown follows `FLOW_KINDS`.
+`npm run typecheck` fails until steps 2 and 3 are done; the editor's Kind dropdown follows `FLOW_KINDS`.
 
 ## A node state
 
@@ -74,7 +75,7 @@ A flow kind is what a packet looks like (`kind: 'query'`).
      opacity: { label: 'Opacity', help: 'From 0 to 1.', control: { kind: 'number', min: 0, max: 1, step: 0.1 } },
      ```
 3. Use the field where it takes effect (`src/render/stage.ts`, `src/model/resolve.ts`, …).
-4. If wrong values are possible, check them in `src/model/validate.ts` (errors) or `src/model/lint.ts` (warnings).
+4. If wrong values are possible, check them in `src/model/validate.ts` (errors) or `src/model/lint.ts` (warnings). A field that takes a fixed list of values gets that list next to the others in `validate.ts` (`values<...>()` keeps it in step with the type) and an `oneOf` check. The warning about unknown keys reads the key lists in `order.ts`, so it knows the new field already.
 5. Add it to the table in `docs/scenes.md`, to `src/model/describe.ts` if it belongs in the text description, and write tests.
 
 ## An editor control that is more than one input

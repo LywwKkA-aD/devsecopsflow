@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_COUNT, MAX_RATE, NODE_STATE_VALUES, TONE_VALUES, validateLinks, validateScene } from '../../src/model/validate'
+import { FLOW_KIND_VALUES, MAX_COUNT, MAX_RATE, NODE_STATE_VALUES, TONE_VALUES, validateLinks, validateScene } from '../../src/model/validate'
 import type { Flow, Scene, Tone } from '../../src/model/types'
 
 const opts = { hasComponent: (t: string) => ['client', 'server', 'db'].includes(t) }
@@ -142,6 +142,46 @@ describe('validateScene', () => {
     // @ts-expect-error: a flow color is a Tone, not any CSS color
     const f: Flow = { path: ['a', 'b'], color: '#e33' }
     expect(f.color).toBe('#e33')
+  })
+  it('a field with a fixed list of values takes only those', () => {
+    const e = errs((s) => {
+      s.steps[1].flows![0].kind = 'request' as Flow['kind']
+      s.steps[1].sequence![0].kind = 'ping'
+    })
+    expect(paths(e)).toEqual(['steps[1].flows[0].kind'])
+    expect(e[0].message).toMatch(/^"request" is not one of: req, res, data, /)
+    expect(FLOW_KIND_VALUES).toHaveLength(19)
+    const bad = errs((s) => {
+      Object.assign(s.edges!.h, { style: 'dashd', weight: 9, dir: 'backward', bend: 'x', fromSide: 'up', toSide: 'left' })
+      Object.assign(s.groups!.dc, { tone: 'purple', style: 'dotted' })
+      s.steps[0].callout = { kind: 'note' as 'tip', text: 'x' }
+      s.steps[0].tags = { web: [{ text: 'ok' }, { text: 'v2', tone: 'pink' as Tone }] }
+      s.steps[1].flows![0].on = { arrive: { tags: { db: [{ text: 't', tone: 'gold' as Tone }], web: null } } }
+    })
+    expect(bad).toEqual([
+      { path: 'edges.h.style', message: '"dashd" is not one of: solid, dashed, dotted' },
+      { path: 'edges.h.weight', message: '9 is not one of: 1, 2, 3' },
+      { path: 'edges.h.dir', message: '"backward" is not one of: forward, back, both, none' },
+      { path: 'edges.h.bend', message: '"x" is not one of: h, v' },
+      { path: 'edges.h.fromSide', message: '"up" is not one of: top, right, bottom, left' },
+      { path: 'groups.dc.tone', message: '"purple" is not one of: neutral, blue, green, amber, red, violet, teal, orange' },
+      { path: 'groups.dc.style', message: '"dotted" is not one of: solid, dashed' },
+      { path: 'steps[0].tags.web[1].tone', message: '"pink" is not one of: neutral, blue, green, amber, red, violet, teal, orange' },
+      { path: 'steps[0].callout.kind', message: '"note" is not one of: tip, insight, warn, danger' },
+      { path: 'steps[1].flows[0].on.arrive.tags.db[0].tone', message: '"gold" is not one of: neutral, blue, green, amber, red, violet, teal, orange' },
+    ])
+    // The number 2 is a weight, the text "2" is not.
+    expect(paths(errs((s) => Object.assign(s.edges!.h, { weight: '2' })))).toEqual(['edges.h.weight'])
+    expect(errs((s) => Object.assign(s.edges!.h, { style: 'dotted', weight: 3, dir: 'none', bend: 'v', fromSide: 'top', toSide: 'bottom' }))).toEqual([])
+  })
+  it('reports tags of the wrong shape instead of breaking on them', () => {
+    const e = errs((s) => {
+      s.steps[0].tags = { web: { text: 'prod' }, db: 'x', user: [null, { text: 'ok' }], cache: null } as unknown as Scene['steps'][number]['tags']
+      s.steps[1].flows![0].on = { arrive: { tags: { db: 7 } } } as unknown as Flow['on']
+    })
+    expect(paths(e)).toEqual(['steps[0].tags.web', 'steps[0].tags.db', 'steps[0].tags.user[0]', 'steps[1].flows[0].on.arrive.tags.db'])
+    expect(e[0].message).toMatch(/^tags are a list/)
+    expect(() => errs((s) => (s.steps[0].tags = [{ text: 'x' }] as unknown as Scene['steps'][number]['tags']))).not.toThrow()
   })
   it('flow delay must be a finite number >= 0', () => {
     const e = errs((s) => (s.steps[1].flows![0].delay = -1))

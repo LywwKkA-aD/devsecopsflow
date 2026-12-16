@@ -38,6 +38,41 @@ describe('lintScene', () => {
     expect(rules(base({ nodes: { ...base().nodes, a: { type: 'box', at: [0, 0], label: 'A' }, d: { type: 'box', at: [0, 2], label: 'wait…' } } })))
       .toEqual([])
   })
+  it('reports a label that is cut even when its own text ends with an ellipsis', () => {
+    const s = base({ nodes: { ...base().nodes, a: { type: 'box', at: [0, 0], label: 'Loading every image from the remote registry again and again…' } } })
+    expect(rules(s)).toEqual(['label-cut nodes.a.label'])
+  })
+  it('reports a key the model does not have, wherever it is', () => {
+    const s = base({
+      nodes: { ...base().nodes, a: { type: 'box', at: [0, 0], label: 'A', lable: 'typo', tone: 'blue' } as Scene['nodes'][string] },
+      edges: { ab: { from: 'a', to: 'b', color: 'red' } as NonNullable<Scene['edges']>[string], bc: { from: 'b', to: 'c' } },
+      groups: { g: { label: 'G', nodes: ['a'], members: ['b'] } as NonNullable<Scene['groups']>[string] },
+      grid: { cell: 140, gap: 2 } as Scene['grid'],
+      steps: [{
+        title: 's', show: '*', text: 'a body under the wrong name',
+        callout: { kind: 'tip', text: 'x', title: 'no' },
+        tags: { a: [{ text: 't', color: 'blue' }] },
+        flows: [{ path: ['a', 'b'], speed: 2, on: { leave: {}, arrive: { state: { b: 'ok' }, show: ['c'] } } }],
+        sequence: [{ path: ['b', 'c'], type: 'req' }],
+      } as unknown as Scene['steps'][number]],
+      author: 'me',
+    } as Partial<Scene>)
+    expect(rules(s)).toEqual([
+      'unknown-field author', 'unknown-field grid.gap',
+      'unknown-field nodes.a.lable', 'unknown-field nodes.a.tone', 'unknown-field edges.ab.color', 'unknown-field groups.g.members',
+      'unknown-field steps[0].text', 'unknown-field steps[0].callout.title', 'unknown-field steps[0].tags.a[0].color',
+      'unknown-field steps[0].flows[0].speed', 'unknown-field steps[0].flows[0].on.leave', 'unknown-field steps[0].flows[0].on.arrive.show',
+      'unknown-field steps[0].sequence[0].type',
+    ])
+    expect(lintScene(s, { variantsOf }).find((w) => w.path === 'nodes.a.lable')?.message).toBe('a node has no field "lable"')
+  })
+  it('skips parts of the wrong shape when it looks for unknown keys', () => {
+    const odd = (step: unknown) => lintScene(base({ steps: [step as Scene['steps'][number]] }), { variantsOf }).filter((w) => w.rule === 'unknown-field').map((w) => w.path)
+    expect(odd({ title: 's', show: '*', tags: { a: { text: 'prod', color: 'x' } } })).toEqual([])
+    expect(odd({ title: 's', show: '*', tags: { a: [null, 'x', { text: 't', color: 'x' }] } })).toEqual(['steps[0].tags.a[2].color'])
+    expect(odd({ title: 's', show: '*', tags: 'x', callout: 'x', flows: { path: [] }, sequence: 'x' })).toEqual([])
+    expect(odd({ title: 's', show: '*', flows: [{ path: ['a', 'b'], on: 'x' }, { path: ['a', 'b'], on: { arrive: [1] } }] })).toEqual([])
+  })
   it('reports an edge label wider than its edge', () => {
     const s = base({ edges: { ab: { from: 'a', to: 'b', label: 'a label that is much longer than the edge' }, bc: { from: 'b', to: 'c' } } })
     expect(rules(s)).toEqual(['edge-label-wide edges.ab.label'])

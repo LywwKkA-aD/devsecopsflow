@@ -5,6 +5,7 @@ import { drawable } from '../../src/editor/drawable'
 import { collectProblems } from '../../src/editor/problems'
 import { resolveSteps } from '../../src/model/resolve'
 import type { Scene } from '../../src/model/types'
+import { edgePoints, nodeRect } from '../../src/render/geometry'
 import { validateScene } from '../../src/model/validate'
 
 const broken = (): Scene => ({
@@ -36,6 +37,27 @@ describe('drawable', () => {
     expect(out.groups!.g).toMatchObject({ nodes: ['a'], groups: [] })
     expect(out.steps).toHaveLength(1)
     expect(() => resolveSteps(out)).not.toThrow()
+  })
+
+  it('draws a packet of an unknown kind as a plain request', () => {
+    const scene = { id: 't', title: 'T', nodes: { a: { type: 'box', at: [0, 0] }, b: { type: 'box', at: [2, 0] } }, edges: { ab: { from: 'a', to: 'b' } },
+      steps: [{ title: 'One', show: '*', flows: [{ path: ['a', 'b'], kind: 'request' }, { path: ['a', 'b'], kind: 'data' }], sequence: [{ path: ['a', 'b'], kind: 'nope', label: 'x' }] }] } as unknown as Scene
+    expect(validateScene(scene, { hasComponent }).map((e) => e.path)).toEqual(['steps[0].flows[0].kind', 'steps[0].sequence[0].kind'])
+    const step = drawable(scene, hasComponent).steps[0]
+    expect(step.flows).toEqual([{ path: ['a', 'b'] }, { path: ['a', 'b'], kind: 'data' }])
+    expect(step.sequence).toEqual([{ path: ['a', 'b'], label: 'x' }])
+    expect(resolveSteps(drawable(scene, hasComponent))[0].flows.map((f) => f.kind)).toEqual(['req', 'data', 'req'])
+  })
+
+  it('draws an arrow that names a side that is none', () => {
+    const scene = { id: 't', title: 'T', nodes: { a: { type: 'box', at: [0, 0] }, b: { type: 'box', at: [2, 0] }, c: { type: 'box', at: [2, 2] } },
+      edges: { ab: { from: 'a', to: 'b', fromSide: 'up', toSide: 'left', label: 'x' }, bc: { from: 'b', to: 'c', fromSide: 'bottom', toSide: 'nope' } },
+      steps: [{ title: 'One', show: '*' }] } as unknown as Scene
+    expect(validateScene(scene, { hasComponent }).map((e) => e.path)).toEqual(['edges.ab.fromSide', 'edges.bc.toSide'])
+    const out = drawable(scene, hasComponent)
+    expect(out.edges).toEqual({ ab: { from: 'a', to: 'b', toSide: 'left', label: 'x' }, bc: { from: 'b', to: 'c', fromSide: 'bottom' } })
+    const rects = Object.fromEntries(Object.entries(out.nodes).map(([id, n]) => [id, nodeRect(n, 140)]))
+    for (const e of Object.values(out.edges!)) for (const p of edgePoints(e, rects, 140)) expect(Number.isFinite(p.x + p.y)).toBe(true)
   })
 
   it('leaves a valid scene as it is', () => {

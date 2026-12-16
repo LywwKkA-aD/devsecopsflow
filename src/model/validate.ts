@@ -1,7 +1,7 @@
 import { markupRefs } from './markup'
 import { nodeRect, type Rect } from '../render/geometry'
 import { allIds, resolvePath } from './resolve'
-import type { Effects, Flow, GroupDef, NodeState, Scene, Tone } from './types'
+import type { Callout, EdgeDef, Effects, Flow, FlowKind, GroupDef, NodeState, Scene, Side, Tone } from './types'
 
 export interface ValidationError {
   path: string
@@ -20,7 +20,24 @@ const TONE_RECORD: Record<Tone, true> = {
 /** Single runtime list of tones (derived from the Tone union). */
 export const TONE_VALUES = Object.keys(TONE_RECORD) as Tone[]
 export const isTone = (c: string): c is Tone => Object.hasOwn(TONE_RECORD, c)
+const KIND_RECORD: Record<FlowKind, true> = {
+  req: true, res: true, data: true, ping: true, event: true, secret: true, alert: true, attack: true, blocked: true, email: true,
+  metric: true, log: true, git: true, image: true, deploy: true, approval: true, token: true, query: true, retry: true,
+}
+/** Single runtime list of flow kinds (derived from the FlowKind union). */
+export const FLOW_KIND_VALUES = Object.keys(KIND_RECORD) as FlowKind[]
+export const isFlowKind = (k: unknown): k is FlowKind => typeof k === 'string' && Object.hasOwn(KIND_RECORD, k)
 
+/** Every value of the union `T`; leaving one out is a type error, so the lists follow the model. */
+const values = <T>() => <const L extends readonly T[]>(list: L & ([T] extends [L[number]] ? unknown : never)): L => list
+const EDGE_STYLES = values<NonNullable<EdgeDef['style']>>()(['solid', 'dashed', 'dotted'])
+const EDGE_WEIGHTS = values<NonNullable<EdgeDef['weight']>>()([1, 2, 3])
+const EDGE_DIRS = values<NonNullable<EdgeDef['dir']>>()(['forward', 'back', 'both', 'none'])
+const EDGE_BENDS = values<NonNullable<EdgeDef['bend']>>()(['h', 'v'])
+const SIDES = values<Side>()(['top', 'right', 'bottom', 'left'])
+export const isSide = (s: unknown): s is Side => (SIDES as readonly unknown[]).includes(s)
+const GROUP_STYLES = values<NonNullable<GroupDef['style']>>()(['solid', 'dashed'])
+const CALLOUT_KINDS = values<Callout['kind']>()(['tip', 'insight', 'warn', 'danger'])
 
 /** Packets per second a flow may emit: more is unreadable and only costs frames. */
 export const MAX_RATE = 20
@@ -41,6 +58,12 @@ export function validateScene(
   const edges = scene.edges ?? {}
   const groups = scene.groups ?? {}
   const ids = allIds(scene)
+
+  /** A field with a fixed list of values. Anything else is a typo: it would be drawn as the default, or break the drawing. */
+  const oneOf = (path: string, value: unknown, allowed: readonly (string | number)[]) => {
+    if (value === undefined || allowed.includes(value as string | number)) return
+    err(path, `${typeof value === 'string' ? `"${value}"` : String(value)} is not one of: ${allowed.join(', ')}`)
+  }
 
   if (scene.steps.length === 0) err('steps', 'scene has no steps')
 
@@ -76,6 +99,12 @@ export function validateScene(
       const [a, b] = [nodes[e.from].at, nodes[e.to].at]
       if (a[0] === b[0] && a[1] === b[1]) err(`edges.${id}`, 'edge endpoints are at the same position')
     }
+    oneOf(`edges.${id}.style`, e.style, EDGE_STYLES)
+    oneOf(`edges.${id}.weight`, e.weight, EDGE_WEIGHTS)
+    oneOf(`edges.${id}.dir`, e.dir, EDGE_DIRS)
+    oneOf(`edges.${id}.bend`, e.bend, EDGE_BENDS)
+    oneOf(`edges.${id}.fromSide`, e.fromSide, SIDES)
+    oneOf(`edges.${id}.toSide`, e.toSide, SIDES)
   }
 
   // groups
@@ -86,6 +115,8 @@ export function validateScene(
     g.groups?.forEach((c, i) => {
       if (!has(groups, c)) err(`groups.${id}.groups[${i}]`, `unknown group "${c}"`)
     })
+    oneOf(`groups.${id}.tone`, g.tone, TONE_VALUES)
+    oneOf(`groups.${id}.style`, g.style, GROUP_STYLES)
   }
   const inCycle = new Set<string>()
   const findPath = (from: string, target: string, seen: Set<string>): string[] | null => {
@@ -121,7 +152,18 @@ export function validateScene(
       if (!ids.has(id)) err(`${p}.state.${id}`, `unknown id "${id}"`)
       else if (v !== null && !NODE_STATE_VALUES.includes(v)) err(`${p}.state.${id}`, `invalid state "${v}"`)
     }
-    for (const id of Object.keys(fx.tags ?? {})) if (!ids.has(id)) err(`${p}.tags.${id}`, `unknown id "${id}"`)
+    for (const [id, tags] of Object.entries(fx.tags ?? {})) {
+      if (!ids.has(id)) err(`${p}.tags.${id}`, `unknown id "${id}"`)
+      if (tags === null) continue
+      if (!Array.isArray(tags)) {
+        err(`${p}.tags.${id}`, 'tags are a list, [{ text: "…" }], or null to take them away')
+        continue
+      }
+      tags.forEach((tag: unknown, i) => {
+        if (typeof tag !== 'object' || tag === null) err(`${p}.tags.${id}[${i}]`, 'a tag is { text: "…" }, with a `tone` if it has a color')
+        else oneOf(`${p}.tags.${id}[${i}].tone`, (tag as { tone?: unknown }).tone, TONE_VALUES)
+      })
+    }
     for (const id of Object.keys(fx.labels ?? {})) if (!ids.has(id)) err(`${p}.labels.${id}`, `unknown id "${id}"`)
   }
   const checkText = (path: string, text: string) => {
@@ -137,7 +179,10 @@ export function validateScene(
 
     if (typeof step.body === 'string') checkText(`${p}.body`, step.body)
     else step.body?.forEach((t, j) => checkText(`${p}.body[${j}]`, t))
-    if (step.callout) checkText(`${p}.callout.text`, step.callout.text)
+    if (step.callout) {
+      checkText(`${p}.callout.text`, step.callout.text)
+      oneOf(`${p}.callout.kind`, step.callout.kind, CALLOUT_KINDS)
+    }
 
     const checkFlow = (fp: string, f: Flow) => {
       const tooShort = f.path.length < 2 && !(f.path.length === 1 && has(edges, f.path[0]))
@@ -162,6 +207,7 @@ export function validateScene(
         err(`${fp}.delay`, 'delay must be a finite number ≥ 0')
       }
       if (f.color !== undefined && !isTone(f.color)) err(`${fp}.color`, `unknown tone "${f.color}"`)
+      oneOf(`${fp}.kind`, f.kind, FLOW_KIND_VALUES)
       if (f.on?.arrive) checkEffects(`${fp}.on.arrive`, f.on.arrive)
     }
 

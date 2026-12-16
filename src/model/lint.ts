@@ -1,5 +1,6 @@
 import { cellOf, edgePoints, groupBounds, nodeRect, polylineLength, type Point, type Rect } from '../render/geometry'
-import { edgeLabelWidth, groupLabelLine, nodeLabelLines, nodeSublabelLine } from '../render/labels'
+import { edgeLabelWidth, groupLabelLine, isCut, nodeLabelLines, nodeSublabelLine } from '../render/labels'
+import { ARRIVE_KEYS, CALLOUT_KEYS, EDGE_KEYS, EFFECT_KEYS, FLOW_KEYS, GRID_KEYS, GROUP_KEYS, NODE_KEYS, SCENE_KEYS, STEP_KEYS, TAG_KEYS } from './order'
 import { allIds, resolvePath, resolveSteps } from './resolve'
 import type { Effects, Flow, Scene } from './types'
 
@@ -13,7 +14,7 @@ export interface LintWarning {
 
 export type LintRule =
   | 'label-cut' | 'edge-label-wide' | 'edge-over-node' | 'edges-overlap' | 'zone-covers-node' | 'zones-overlap'
-  | 'never-shown' | 'flow-hidden' | 'focus-hidden' | 'unknown-variant' | 'no-effect'
+  | 'never-shown' | 'flow-hidden' | 'focus-hidden' | 'unknown-variant' | 'no-effect' | 'unknown-field'
 
 /** What each rule means and how to fix it (the CLI and docs print this). */
 export const LINT_RULES: Record<LintRule, string> = {
@@ -28,6 +29,7 @@ export const LINT_RULES: Record<LintRule, string> = {
   'focus-hidden': 'A step focuses the camera only on elements that are hidden in that step, so it shows empty paper. (Hidden elements next to visible ones are fine: that frames the camera.)',
   'unknown-variant': 'The node sets a `variant` its component does not draw. See docs/components.md for the variants of each type.',
   'no-effect': 'This setting changes nothing in the picture: `state` is drawn only on nodes, and tags only on nodes and zones.',
+  'unknown-field': 'A key the scene model does not have, so it does nothing: a typo (`lable`) or a field of another kind of element (`tone` on a node). The fields are in docs/scenes.md.',
 }
 
 /** Shrink applied to node rects before crossing tests, px: anchors sit on the border and rough lines wobble. */
@@ -98,8 +100,42 @@ export function lintScene(scene: Scene, opts: { variantsOf?(type: string): strin
   for (const [id, n] of Object.entries(nodes)) rects[id] = nodeRect(n, cell)
   const zones = groupBounds(groups, rects)
 
+  // ---- fields ------------------------------------------------------------------------------------
+  const fields = (path: string, value: unknown, known: readonly string[], what: string) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return
+    for (const key of Object.keys(value)) {
+      if (!known.includes(key)) warn(path ? `${path}.${key}` : key, 'unknown-field', `${what} has no field "${key}"`)
+    }
+  }
+  // Scenes come from files: a part of the wrong shape is skipped here, validation and the type check report it.
+  const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {})
+  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+  const effectFields = (p: string, fx: unknown) => {
+    for (const [id, tags] of Object.entries(record(record(fx).tags))) list(tags).forEach((tag, i) => fields(`${p}.tags.${id}[${i}]`, tag, TAG_KEYS, 'a tag'))
+  }
+  fields('', scene, SCENE_KEYS, 'a scene')
+  fields('grid', scene.grid, GRID_KEYS, '`grid`')
+  for (const [id, n] of Object.entries(nodes)) fields(`nodes.${id}`, n, NODE_KEYS, 'a node')
+  for (const [id, e] of Object.entries(edges)) fields(`edges.${id}`, e, EDGE_KEYS, 'an edge')
+  for (const [id, g] of Object.entries(groups)) fields(`groups.${id}`, g, GROUP_KEYS, 'a zone')
+  list(scene.steps).forEach((step, si) => {
+    const p = `steps[${si}]`
+    fields(p, step, STEP_KEYS, 'a step')
+    fields(`${p}.callout`, record(step).callout, CALLOUT_KEYS, 'a callout')
+    effectFields(p, step)
+    const flowFields = (fp: string, f: unknown) => {
+      const on = record(f).on
+      fields(fp, f, FLOW_KEYS, 'a flow')
+      fields(`${fp}.on`, on, ARRIVE_KEYS, '`on`')
+      fields(`${fp}.on.arrive`, record(on).arrive, EFFECT_KEYS, '`on.arrive`')
+      effectFields(`${fp}.on.arrive`, record(on).arrive)
+    }
+    list(record(step).flows).forEach((f, j) => flowFields(`${p}.flows[${j}]`, f))
+    list(record(step).sequence).forEach((f, j) => flowFields(`${p}.sequence[${j}]`, f))
+  })
+
   // ---- labels ------------------------------------------------------------------------------------
-  const cut = (lines: string[], text: string) => lines.length > 0 && lines[lines.length - 1].endsWith('…') && !text.trim().endsWith('…')
+  const cut = (lines: string[], text: string) => lines.length > 0 && isCut(lines, text)
   const checkNodeLabel = (path: string, id: string, text: string) => {
     const lines = nodeLabelLines(nodes[id], cell, text)
     if (cut(lines, text)) warn(path, 'label-cut', `label "${text}" is drawn as "${lines.join(' / ')}"`)

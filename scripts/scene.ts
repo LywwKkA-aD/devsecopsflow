@@ -32,8 +32,10 @@ class UsageError extends Error {}
 
 function pick(ids: string[]): SceneFile[] {
   if (ids.length === 0) return listSceneFiles(roots, { fixtures })
+  // A file whose path cannot be a scene id is not found by id; it is still listed, so `check <id>` can say what is wrong with it.
+  const listed = ids.some((id) => sceneIdProblem(id) !== null) ? listSceneFiles(roots, { fixtures: true }) : []
   return ids.map((id) => {
-    const found = findSceneFile(roots, id, { fixtures: true })
+    const found = findSceneFile(roots, id, { fixtures: true }) ?? listed.find((f) => f.id === id)
     if (!found) throw new UsageError(`no scene "${id}" (looked for src/scenes/${id}.ts). Run: npm run scene -- list`)
     return found
   })
@@ -67,6 +69,12 @@ async function check(ids: string[]): Promise<number> {
   let warnings = 0
   for (const { file, scene, error } of loaded) {
     const lines: string[] = []
+    // A file can sit where no scene can be opened: under a page of the app, or with a step number for a name.
+    const badId = sceneIdProblem(file.id)
+    if (badId) {
+      lines.push(`  error  ${rel(file.file)}  the path makes the id "${file.id}": ${badId}`)
+      errors++
+    }
     if (error || !scene) {
       lines.push(`  error  ${rel(file.file)}  cannot load: ${error}`)
       errors++
