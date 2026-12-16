@@ -1,6 +1,6 @@
 # Writing a scene
 
-A scene explains one thing in steps: each step shows a bit more of the picture and says what it means. This page is the method. The field reference is in the README; the component list is in `components.md`.
+A scene explains one thing in steps: each step shows a bit more of the picture and says what it means. This page is the method. The field reference is in [scenes.md](scenes.md); the component list is in `components.md`.
 
 ## 1. Facts first
 
@@ -26,7 +26,7 @@ Positions are grid cells, `at: [col, row]`, top-left cell of the node. One cell 
 - Whole and half cells only. `[2.5, 1]` is fine, `[2.37, 1]` is noise.
 - A zone (`groups`) is drawn around its member nodes; you do not position it. Keep non-members out of the rectangle its members span.
 - An edge goes straight when the nodes share a row or column. Otherwise give it `bend: 'h'` or `'v'`, or waypoints in `via`. An edge must not cross a node it does not connect.
-- Labels: two short lines at most (about 14 characters a line for a 1×1 node). A node with a `sublabel` has one label line. For longer names widen the node: `size: [1.5, 1]`.
+- Labels: two short lines at most (about 16 characters a line for a 1×1 node; wide letters and capitals take more room). A node with a `sublabel` has one label line, and the sublabel one line of about 20 characters. For longer names widen the node: `size: [1.5, 1]`. `check` tells you when a label is cut.
 - Do not reuse a spot: two nodes may not overlap even if they are never visible together.
 
 ## 4. Steps
@@ -74,7 +74,7 @@ Things only eyes catch: labels that touch, an arrow that enters a node from an o
 - When the checks find something, a button in the top bar says how many; a click on an entry takes you there. They are what `check` would say.
 - Undo is Ctrl+Z. Saving is automatic.
 
-Changes go straight into the scene file. Only the changed values are rewritten; comments and the rest of the file stay as they were. If a value you change is computed by code in the file, the editor asks before replacing it with plain data.
+Changes go straight into the scene file. Only the changed values are rewritten; comments and the rest of the file stay as they were. Keep the file plain data: one `defineScene({...})` literal, no variables, helpers or spreads. If a value you change is computed by code in the file, the editor asks before replacing it with plain data.
 
 ## Review list
 

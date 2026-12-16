@@ -58,7 +58,7 @@ A flow kind is what a packet looks like (`kind: 'query'`).
 1. `src/model/types.ts`: add the name to `NodeState`.
 2. `src/model/validate.ts`: add it to `STATE_RECORD` (a type error until you do).
 3. `src/styles/app.css`: the look, as `.node.state-<name> …` next to the other states.
-4. Add it to the README list. The gallery and the editor's State dropdowns follow the list in `validate.ts`.
+4. Add it to the list in `docs/scenes.md`. The gallery and the editor's State dropdowns follow the list in `validate.ts`.
 
 ## A tone
 
@@ -75,7 +75,7 @@ A flow kind is what a packet looks like (`kind: 'query'`).
      ```
 3. Use the field where it takes effect (`src/render/stage.ts`, `src/model/resolve.ts`, …).
 4. If wrong values are possible, check them in `src/model/validate.ts` (errors) or `src/model/lint.ts` (warnings).
-5. Add it to the README table, to `src/model/describe.ts` if it belongs in the text description, and write tests.
+5. Add it to the table in `docs/scenes.md`, to `src/model/describe.ts` if it belongs in the text description, and write tests.
 
 ## An editor control that is more than one input
 
