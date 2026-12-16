@@ -7,6 +7,8 @@ import { resolveSteps } from '../../src/model/resolve'
 import type { Scene } from '../../src/model/types'
 import { NODE_STATES } from '../../src/render/flowKinds'
 import { cellOf, edgePoints, groupBounds, nodeRect, sceneBounds, type Rect } from '../../src/render/geometry'
+import { GLYPH_RUNS } from '../../src/render/glyphWidths'
+import { isCut } from '../../src/render/labels'
 import { GROUP_FONT, LABEL_CHAR_W, LABEL_FONT, shapeBox, Stage, SUBLABEL_BAND, textWidth, wrapLabel } from '../../src/render/stage'
 import { LABEL_BAND } from '../../src/components/registry'
 
@@ -387,6 +389,51 @@ describe('wrapLabel', () => {
     expect(px(wide[0])).toBeLessThanOrEqual(100)
     expect(wrapLabel('WWWW MMMM WWWW', 100, 3, px).every((l) => px(l) <= 100)).toBe(true)
   })
+  it('keeps as much of a cut line as fits, however long the text is', () => {
+    const px = (s: string) => textWidth(s, 14)
+    // Every start of a single line, longest first: what the cut must agree with.
+    const slow = (text: string, max: number, width: (s: string) => number) => {
+      const tail = [...text.trim().split(/\s+/).join(' ')]
+      for (let keep = tail.length - 1; keep > 1; keep--) {
+        const line = `${tail.slice(0, keep).join('').trimEnd()}…`
+        if (width(line) <= Math.max(max, width('MM'))) return line
+      }
+      return `${tail[0]}…`
+    }
+    for (const text of [LONG, 'one two three four five six seven', 'aaa  bbb ccc-ddd-eee fff', 'Сервер баз данных и очередь сообщений']) {
+      for (const max of [20, 40, 61, 100, 132]) {
+        const got = wrapLabel(text, max, 1, px)
+        expect(got[0], `${text} in ${max}`).toBe(slow(text, max, px))
+      }
+    }
+    const page = 'word '.repeat(20_000)
+    const start = performance.now()
+    const cut = wrapLabel(page, 132, 2, px)
+    expect(performance.now() - start).toBeLessThan(1500)
+    expect(cut).toEqual(['word word word', 'word word word…'])
+    // Characters without width do not fill a line, so they must not be measured again for each one added.
+    const hollow = performance.now()
+    expect(wrapLabel(`a${'\u200b'.repeat(40_000)}b`, 132, 2, px)).toHaveLength(1)
+    expect(performance.now() - hollow).toBeLessThan(1500)
+  })
+  it('never splits a letter from its marks or a joined emoji', () => {
+    const family = '\u{1F469}\u200D\u{1F4BB}'
+    const lines = wrapLabel(`${family}${family}${family}${family}${family}${family}`, 3, 1)
+    expect(lines[0].endsWith('…')).toBe(true)
+    expect(lines[0].slice(0, -1).split(family).join('')).toBe('')
+    const marks = wrapLabel('e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301', 4, 1)
+    expect(marks[0]).toMatch(/^(e\u0301)+…$/)
+  })
+})
+
+describe('isCut', () => {
+  it('compares what is drawn with the text, whatever either ends with', () => {
+    expect(isCut(['Web server', 'cluster'], 'Web server cluster')).toBe(false)
+    expect(isCut(['Supercal-', 'ifragilistic'], ' Supercal-ifragilistic ')).toBe(false)
+    expect(isCut(['wait…'], 'wait…')).toBe(false)
+    expect(isCut(['Web serv…'], 'Web server cluster')).toBe(true)
+    expect(isCut(['again an…'], 'again and again…')).toBe(true)
+  })
 })
 
 describe('textWidth', () => {
@@ -403,6 +450,25 @@ describe('textWidth', () => {
     expect(textWidth('ř', 1000)).toBeLessThan(500)
     expect(textWidth('\u4e2d', 1000)).toBeGreaterThanOrEqual(1000)
     expect(textWidth('\u0e01', 1000)).toBeGreaterThanOrEqual(LABEL_CHAR_W * 1000)
+  })
+  it('knows every script the app loads Inter for, and gives marks and joiners no width', () => {
+    // Greek capitals are wide: the old guess of 0.62 em a letter ran a fifth short of them.
+    expect(textWidth('ΩΜΕΓΑ', 1000)).toBeGreaterThan(5 * 700)
+    expect(textWidth('ệ', 1000)).toBeLessThan(620)
+    expect(textWidth('e\u0301', 1000)).toBe(textWidth('e', 1000))
+    expect(textWidth('a\u00adb\u200db\ufe0f', 1000)).toBe(textWidth('abb', 1000))
+    // The dot below has an advance in the font file; on a letter it takes no room.
+    expect(textWidth('e\u0323', 1000)).toBe(textWidth('e', 1000))
+  })
+  it('takes its widths from the font files', () => {
+    const table = new Map<number, number>()
+    for (const [start, widths] of GLYPH_RUNS) widths.forEach((w, i) => table.set(start + i, w))
+    expect(table.size).toBeGreaterThan(1500)
+    // A few advances of Inter 400, in 1/1000 em.
+    expect([' ', 'i', 'm', 'W', 'Ж', 'Ω'].map((ch) => table.get(ch.codePointAt(0)!))).toEqual([281, 242, 876, 985, 960, 770])
+    // What Inter does not have is not in the table: the browser draws it in another font.
+    expect(table.has(0x2192)).toBe(false)
+    expect(table.has(0x2024)).toBe(false)
   })
 })
 

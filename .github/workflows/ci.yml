@@ -29,5 +29,6 @@ jobs:
       - run: npm test
       - run: npm run scene -- check --fixtures
       - run: npm run scene -- components --check
+      - run: npx tsx scripts/glyph-widths.ts --check
       # Type check and production build.
       - run: npm run build

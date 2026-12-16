@@ -14,8 +14,15 @@ export const EDGE_LABEL_FONT = 12
  */
 export const LABEL_CHAR_W = 0.62
 
-/** The browser sets small text up to 1.5 % wider than the sum of its advances; the estimate stays above that. */
+/**
+ * At scale 1 the browser sets small text up to 1.5 % wider than the sum of its advances; the estimate
+ * stays above that. Zoomed in or out, glyph positions are rounded differently and a line can run a few
+ * percent wider still: `LABEL_INSET` leaves room for that.
+ */
 const WIDTH_MARGIN = 1.02
+/** Soft hyphens, marks that sit on the letter before them, joiners and selectors take no room of their own. */
+const zeroWidth = (cp: number): boolean =>
+  cp === 0xad || (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x200b && cp <= 0x200d) || cp === 0x2060 || (cp >= 0xfe00 && cp <= 0xfe0f) || cp === 0xfeff
 
 let advances: Map<number, number> | undefined
 /** Advance of one character in em: from the table measured from Inter 400, or a safe guess. */
@@ -24,7 +31,8 @@ function glyphWidth(cp: number): number {
     advances = new Map()
     for (const [start, widths] of GLYPH_RUNS) widths.forEach((w, i) => advances!.set(start + i, w / 1000))
   }
-  // Wide scripts and pictographs take about a full em.
+  // Outside Inter the browser falls back to a system font: wide scripts and pictographs take about a full em.
+  if (zeroWidth(cp)) return 0
   return advances.get(cp) ?? (cp >= 0x1100 ? 1 : LABEL_CHAR_W)
 }
 
@@ -47,6 +55,13 @@ export const EDGE_LABEL_PAD = 6
 /** Room a zone label leaves free on its top border, px. */
 export const GROUP_LABEL_INSET = 20
 
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+/** What a reader sees as single characters: a letter with its marks or a joined emoji is never split. */
+const graphemes = (s: string): string[] => (segmenter ? Array.from(segmenter.segment(s), (g) => g.segment) : [...s])
+
+/** Most characters of an overlong word kept in one piece while it is broken up. */
+const PIECE_MAX = 200
+
 /**
  * Greedy word wrap into at most `maxLines` lines no wider than `max`; overflow ends in `…`.
  * `width` measures a string in the unit of `max`: characters by default, px for the labels below.
@@ -60,13 +75,17 @@ export function wrapLabel(text: string, max: number, maxLines: number, width: (s
     const parts = width(word) > room ? word.split(/(?<=-)/) : [word]
     for (const part of parts) {
       let piece = ''
-      for (const ch of part) {
-        if (piece && width(piece + ch) > room) {
+      let held = 0
+      for (const ch of graphemes(part)) {
+        // A piece also ends after PIECE_MAX characters, or a run of characters without width would be measured over and over.
+        if (piece && (held >= PIECE_MAX || width(piece + ch) > room)) {
           tokens.push({ t: piece, space })
           space = false
           piece = ''
+          held = 0
         }
         piece += ch
+        held++
       }
       if (piece) tokens.push({ t: piece, space })
       space = false
@@ -86,11 +105,21 @@ export function wrapLabel(text: string, max: number, maxLines: number, width: (s
   if (cur.length) lines.push(cur)
   if (lines.length <= maxLines) return lines.map(join)
   const head = lines.slice(0, maxLines - 1).map(join)
-  const chars = [...join(lines.slice(maxLines - 1).flat())]
-  let keep = chars.length - 1
-  while (keep > 1 && width(`${chars.slice(0, keep).join('').trimEnd()}…`) > room) keep--
-  return [...head, `${chars.slice(0, keep).join('').trimEnd()}…`]
+  const tail = graphemes(join(lines.slice(maxLines - 1).flat()))
+  const cut = (keep: number) => `${tail.slice(0, keep).join('').trimEnd()}…`
+  // The longest start that fits together with the ellipsis, found by halving: a pasted page of text must not stall the editor.
+  let keep = 1
+  let most = tail.length - 1
+  while (keep < most) {
+    const mid = Math.ceil((keep + most) / 2)
+    if (width(cut(mid)) <= room) keep = mid
+    else most = mid - 1
+  }
+  return [...head, cut(keep)]
 }
+
+/** Whether `lines`, as `wrapLabel` returned them, leave out a part of `text`. */
+export const isCut = (lines: string[], text: string): boolean => lines.join('').replace(/\s+/g, '') !== text.replace(/\s+/g, '')
 
 export const nodeLabelFont = (n: NodeDef): number => (n.type === 'text' ? TEXT_FONT : LABEL_FONT)
 /** Width a node's label and sublabel may take, px. */
