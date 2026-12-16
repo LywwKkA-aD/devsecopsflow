@@ -5,13 +5,13 @@ import {
 } from './geometry'
 import { Sketch, STROKE_WIDTH } from './sketch'
 import {
-  edgeLabelWidth, EDGE_LABEL_FONT, groupLabelLine, GROUP_FONT, LABEL_CHAR_W, nodeLabelFont, nodeLabelLines,
-  nodeSublabelLine, SUBLABEL_FONT,
+  edgeLabelWidth, EDGE_LABEL_FONT, groupLabelLine, GROUP_FONT, nodeLabelFont, nodeLabelLines,
+  nodeSublabelLine, SUBLABEL_FONT, textWidth,
 } from './labels'
 import { buildTags, pill, PILL_H } from './tags'
 
 export {
-  EDGE_LABEL_FONT, GROUP_FONT, LABEL_CHAR_W, LABEL_FONT, LABEL_INSET, LABEL_LINES, SUBLABEL_FONT, TEXT_FONT, wrapLabel,
+  EDGE_LABEL_FONT, GROUP_FONT, LABEL_CHAR_W, LABEL_FONT, LABEL_INSET, LABEL_LINES, SUBLABEL_FONT, TEXT_FONT, textWidth, wrapLabel,
 } from './labels'
 
 const SVGNS = 'http://www.w3.org/2000/svg'
@@ -21,11 +21,6 @@ export const SUBLABEL_BAND = 14
 /** Gap between the sublabel and the rect bottom, where bottom edges start (rough ends wobble). */
 const SUBLABEL_CLEARANCE = 3
 export { PILL_FONT } from './tags'
-/**
- * Typical Inter advance (em per char) for sizing a zone label's paper patch. Unlike wrapping this
- * may run short: the glyphs' own paper halo masks the border under the letters.
- */
-const TYPICAL_CHAR_W = 0.52
 const LINE_H = 1.0 // line height, em
 const STACK_OFFSET = 6
 const HEAD_LEN = 5 * STROKE_WIDTH
@@ -291,11 +286,10 @@ export class Stage {
       if (!label || !r) return
       const shown = groupLabelLine(text, r.w)
       label.textContent = shown
-      const patch = shown ? shown.length * TYPICAL_CHAR_W * GROUP_FONT + 8 : 0
+      // The paper patch under the label, 4 px wider than the text on each side; tags keep clear of it.
+      const patch = shown ? textWidth(shown, GROUP_FONT) + 8 : 0
       labelBg?.setAttribute('width', String(patch))
-      // The glyphs may run past the patch, so the kept-clear rect uses the wider wrap estimate.
-      const ink = shown ? shown.length * LABEL_CHAR_W * GROUP_FONT + 4 : 0
-      it.labelRect = shown ? { x: r.x + 8, y: r.y - GROUP_FONT / 2, w: Math.max(patch, ink), h: GROUP_FONT } : undefined
+      it.labelRect = shown ? { x: r.x + 8, y: r.y - GROUP_FONT / 2, w: patch, h: GROUP_FONT } : undefined
     }
     const it: Item = { g, rect: r, link: def.link, baseLabel: def.label, setLabel }
     this.register(id, it)

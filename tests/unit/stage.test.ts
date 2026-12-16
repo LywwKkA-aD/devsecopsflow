@@ -7,7 +7,7 @@ import { resolveSteps } from '../../src/model/resolve'
 import type { Scene } from '../../src/model/types'
 import { NODE_STATES } from '../../src/render/flowKinds'
 import { cellOf, edgePoints, groupBounds, nodeRect, sceneBounds, type Rect } from '../../src/render/geometry'
-import { GROUP_FONT, LABEL_CHAR_W, LABEL_FONT, shapeBox, Stage, SUBLABEL_BAND, wrapLabel } from '../../src/render/stage'
+import { GROUP_FONT, LABEL_CHAR_W, LABEL_FONT, shapeBox, Stage, SUBLABEL_BAND, textWidth, wrapLabel } from '../../src/render/stage'
 import { LABEL_BAND } from '../../src/components/registry'
 
 const LONG = 'kube-prometheus-stack (Prometheus, Alertmanager)'
@@ -238,7 +238,7 @@ describe('Stage reconcile', () => {
     const gy = Number(text.getAttribute('y'))
     const labelRect: Rect = {
       x: Number(bg.getAttribute('x')), y: gy - GROUP_FONT / 2,
-      w: Math.max(Number(bg.getAttribute('width')), text.textContent!.length * LABEL_CHAR_W * GROUP_FONT + 4),
+      w: Math.max(Number(bg.getAttribute('width')), textWidth(text.textContent!, GROUP_FONT) + 4),
       h: GROUP_FONT,
     }
     const pa = pillOf('a')
@@ -276,7 +276,7 @@ describe('node decorations', () => {
     expect(lines.length).toBeLessThanOrEqual(2)
     expect(lines[lines.length - 1].endsWith('…')).toBe(true)
     const maxPx = cellOf(sc) - 8
-    for (const l of lines) expect(l.length * LABEL_CHAR_W * LABEL_FONT).toBeLessThanOrEqual(maxPx)
+    for (const l of lines) expect(textWidth(l, LABEL_FONT)).toBeLessThanOrEqual(maxPx)
     expect(el('b').querySelector('title')!.textContent).toBe(`${LONG}\nmonitoring`)
     expect(el('b').querySelector('.node-sublabel')!.textContent).toBe('monitoring')
   })
@@ -377,6 +377,32 @@ describe('wrapLabel', () => {
   })
   it('handles Cyrillic', () => {
     expect(wrapLabel('Сервер БД', 14, 2)).toEqual(['Сервер БД'])
+  })
+  it('measures with the function it is given', () => {
+    const px = (s: string) => textWidth(s, 14)
+    // Narrow letters: more of them fit into the same room than wide ones.
+    expect(wrapLabel('illicit little lilt', 100, 1, px)).toEqual(['illicit little lilt'])
+    const wide = wrapLabel('WWWW MMMM WWWW', 100, 1, px)
+    expect(wide[0].endsWith('…')).toBe(true)
+    expect(px(wide[0])).toBeLessThanOrEqual(100)
+    expect(wrapLabel('WWWW MMMM WWWW', 100, 3, px).every((l) => px(l) <= 100)).toBe(true)
+  })
+})
+
+describe('textWidth', () => {
+  it('adds up the glyph advances of Inter', () => {
+    expect(textWidth('', 14)).toBe(0)
+    expect(textWidth('i', 100)).toBeLessThan(textWidth('m', 100))
+    expect(textWidth('ab', 10) * 2).toBeCloseTo(textWidth('ab', 20))
+    // Far from the old guess of 0.62 em a letter, which made this 113 px.
+    expect(textWidth('Load balancer', 14)).toBeGreaterThan(80)
+    expect(textWidth('Load balancer', 14)).toBeLessThan(100)
+  })
+  it('knows Cyrillic and Latin with accents, and guesses safely for what it does not know', () => {
+    expect(textWidth('Ж', 1000)).toBeGreaterThan(textWidth('г', 1000) * 1.5)
+    expect(textWidth('ř', 1000)).toBeLessThan(500)
+    expect(textWidth('\u4e2d', 1000)).toBeGreaterThanOrEqual(1000)
+    expect(textWidth('\u0e01', 1000)).toBeGreaterThanOrEqual(LABEL_CHAR_W * 1000)
   })
 })
 
