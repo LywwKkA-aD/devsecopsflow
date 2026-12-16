@@ -4,7 +4,12 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: 'tests/e2e',
   use: { baseURL: 'http://localhost:5198' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The editor tests write scene files, and the dev server reloads every open page when one changes.
+  // They run after the others, so a reload never lands in the middle of a viewer test.
+  projects: [
+    { name: 'viewer', testIgnore: /editor\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'editor', testMatch: /editor\.spec\.ts$/, dependencies: ['viewer'], use: { ...devices['Desktop Chrome'] } },
+  ],
   webServer: {
     command: 'VITE_TEST_SCENES=1 npm run dev -- --port 5198 --strictPort',
     url: 'http://localhost:5198',

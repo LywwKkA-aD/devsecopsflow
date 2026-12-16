@@ -85,7 +85,7 @@ test('the connect handle draws an edge to another node', async ({ page }) => {
 test('a component from the palette becomes a node shown from the current step', async ({ page }) => {
   await open(page)
   await page.locator('.ed-search').fill('queue')
-  await page.locator('.ed-tile[data-type="queue"]').first().click()
+  await page.locator('.ed-tile[data-type="queue"]:visible').click()
   await saved(page)
   expect(source()).toMatch(/queue: \{ type: 'queue', at: \[/)
   expect(source()).toMatch(/title: 'The backend',\s+show: \[[^\]]*'queue'/)
@@ -147,7 +147,7 @@ test('a broken scene still opens and the problems point at the element', async (
 test('duplicate, rename and delete work on scene files', async ({ page }) => {
   await open(page)
   await page.locator('.ed-menu > summary').click()
-  await page.getByRole('button', { name: 'Copy this scene…' }).click()
+  await page.locator('.ed-menu-list').getByText('Copy this scene…').click()
   await page.locator('dialog input[name="id"]').fill('gallery/x')
   await page.locator('dialog button[type=submit]').click()
   await expect(page.locator('dialog .ed-error')).toContainText('page of the app')
@@ -168,7 +168,7 @@ test('duplicate, rename and delete work on scene files', async ({ page }) => {
   expect(existsSync(moved) && !existsSync(copy)).toBe(true)
 
   await page.locator('.ed-menu > summary').click()
-  await page.getByRole('button', { name: 'Delete this scene…' }).click()
+  await page.locator('.ed-menu-list').getByText('Delete this scene…').click()
   await page.getByRole('button', { name: 'Delete the scene' }).click()
   await expect(page).toHaveURL(/#\/$/)
   expect(existsSync(moved)).toBe(false)

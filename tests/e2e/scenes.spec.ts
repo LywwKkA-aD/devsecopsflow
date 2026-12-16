@@ -101,6 +101,8 @@ test.describe('camera on steps without focus', () => {
     const box = (await svg.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.wheel(0, -300)
+    // A wheel notch glides for a moment: read the view once it stands still.
+    await page.waitForTimeout(700)
     const zoomed = await svg.getAttribute('viewBox')
     expect(zoomed).not.toBe(fit)
     await page.keyboard.press('ArrowRight')

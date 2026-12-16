@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { CATALOG } from '../../src/components/catalog'
+import { LABEL_FONT, textWidth } from '../../src/render/labels'
 import scene from '../fixtures/scenes/request-lifecycle'
 
 const ID = scene.id
@@ -113,11 +114,12 @@ test('Cyrillic labels render in Inter (Review Focus 3)', async ({ page }) => {
       f.family.replace(/['"]/g, '') === 'Inter' && f.status === 'loaded' && covers(f.unicodeRange, 'Ж'.codePointAt(0)!))
     const tspan = [...document.querySelectorAll<SVGTSpanElement>('.node-label tspan')].find((t) => t.textContent === text)!
     const label = tspan.parentNode as SVGTextElement
-    // Same text, class and size, with only the font family swapped.
+    // Same class and size, with only the font family swapped ('' keeps the label's own). The text is
+    // repeated: on three letters two faces can be within a pixel of each other.
     const widthIn = (family: string) => {
       const probe = label.cloneNode(false) as SVGTextElement
-      probe.textContent = tspan.textContent
-      probe.style.fontFamily = family
+      probe.textContent = (tspan.textContent ?? '').repeat(8)
+      if (family) probe.style.fontFamily = family
       label.parentNode!.appendChild(probe)
       const w = probe.getComputedTextLength()
       probe.remove()
@@ -125,15 +127,19 @@ test('Cyrillic labels render in Inter (Review Focus 3)', async ({ page }) => {
     }
     return {
       cyrillicFaceLoaded,
-      inter: tspan.getComputedTextLength(),
+      inter: widthIn(''),
       fallback: widthIn('serif'),
       mono: widthIn('monospace'),
     }
   }, CYRILLIC)
   expect(r.cyrillicFaceLoaded).toBe(true)
-  // A serif and a monospace face must both measure differently from the label set in Inter.
-  expect(Math.abs(r.inter - r.fallback)).toBeGreaterThan(2)
-  expect(Math.abs(r.inter - r.mono)).toBeGreaterThan(2)
+  // The label is as wide as Inter's own glyphs make it (the estimate runs up to a few percent wide),
+  // and not as wide as both a serif and a monospace face. One of those two may happen to match
+  // Inter on a given machine, so only the larger difference is checked.
+  const inter = textWidth(CYRILLIC.repeat(8), LABEL_FONT)
+  expect(r.inter).toBeLessThanOrEqual(inter + 0.5)
+  expect(r.inter).toBeGreaterThan(inter / 1.06)
+  expect(Math.max(Math.abs(r.inter - r.fallback), Math.abs(r.inter - r.mono))).toBeGreaterThan(2)
 })
 
 test('node labels fit their cell in a real browser (Review Focus 2)', async ({ page }) => {
@@ -146,6 +152,33 @@ test('node labels fit their cell in a real browser (Review Focus 2)', async ({ p
       ts.map((t) => (t as SVGTextContentElement).getComputedTextLength()))
     expect(widths.length, id).toBeGreaterThan(0)
     for (const w of widths) expect(w, `${id} label width`).toBeLessThanOrEqual(max)
+  }
+})
+
+test('the glyph width table agrees with the browser', async ({ page }) => {
+  await openStep(page, LAST)
+  await page.evaluate(() => document.fonts.ready)
+  const samples = ['Load balancer', 'k8s-control-plane', 'WWW MMM @@@', 'illicit little lilt', '10.0.0.0/16 → :443', 'Сервер баз данных', 'Příliš žluťoučký kůň', 'GET /api/v1/orders?id=42']
+  for (const font of [11, 14]) {
+    const real = await page.evaluate(async ({ samples, font }) => {
+      await document.fonts.load(`${font}px Inter`, samples.join(''))
+      const label = document.querySelector('.node-label')!
+      return samples.map((text) => {
+        const probe = label.cloneNode(false) as SVGTextElement
+        probe.setAttribute('font-size', String(font))
+        probe.textContent = text
+        label.parentNode!.appendChild(probe)
+        const w = probe.getComputedTextLength()
+        probe.remove()
+        return w
+      })
+    }, { samples, font })
+    samples.forEach((text, i) => {
+      const table = textWidth(text, font)
+      // The estimate has no kerning and a small margin: it may run a little wide, and never short.
+      expect(table, `${text} at ${font}px`).toBeGreaterThanOrEqual(real[i] - 0.5)
+      expect(table, `${text} at ${font}px`).toBeLessThan(real[i] * 1.06 + 1)
+    })
   }
 })
 
@@ -298,6 +331,8 @@ test('export frames the drawing, not the camera, and embeds Inter so it renders 
   const box = (await page.locator('.viewer .stage').boundingBox())!
   await page.mouse.move(box.x + box.width / 3, box.y + box.height / 3)
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -400)
+  // The wheel zoom glides: export once it has arrived.
+  await page.waitForTimeout(700)
   const zoomed = await exported()
   expect(attr(zoomed.text, 'viewBox')).toBe(attr(plain.text, 'viewBox'))
   const [, , w, h] = attr(plain.text, 'viewBox')!.split(' ').map(Number)
