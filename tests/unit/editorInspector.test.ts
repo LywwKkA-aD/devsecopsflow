@@ -373,6 +373,66 @@ describe('flows', () => {
     byKey('step.sequence[0]:del').click()
     expect(store.scene.steps[0].sequence).toBeUndefined()
   })
+
+  it('opens "More options" of one movement card, not of all of them', () => {
+    store.commit({ ...store.scene, steps: [{ ...store.scene.steps[0], flows: [{ path: ['a', 'b'] }, { path: ['b', 'a'] }] }, store.scene.steps[1]] })
+    const folds = () => [...document.querySelectorAll<HTMLDetailsElement>('.ed-flow .ed-more')].map((d) => d.open)
+    expect(folds()).toEqual([false, false])
+    const first = byKey('more:step.flows[0]').closest('details')!
+    first.open = true
+    first.dispatchEvent(new Event('toggle'))
+    // Any edit draws the panel again.
+    type('step.flows[0].label', 'q')
+    expect(folds()).toEqual([true, false])
+  })
+
+  it('keeps "More options" with its card when cards are deleted, moved or the step changes', () => {
+    const flows = [{ path: ['a', 'b'], label: 'A' }, { path: ['a', 'b'], label: 'B' }, { path: ['a', 'b'], label: 'C' }]
+    store.commit({ ...store.scene, steps: [{ ...store.scene.steps[0], flows }, { ...store.scene.steps[1], flows: [{ path: ['b', 'c'], label: 'X' }, { path: ['b', 'c'], label: 'Y' }] }] })
+    const state = () => [...document.querySelectorAll<HTMLDetailsElement>('.ed-flow')].map((card) =>
+      `${card.querySelector<HTMLInputElement>('input[data-key$=".label"]')!.value}:${card.querySelector<HTMLDetailsElement>('.ed-more')!.open}`)
+    const openMore = (n: number) => {
+      const fold = byKey(`more:step.flows[${n}]`).closest('details')!
+      fold.open = true
+      fold.dispatchEvent(new Event('toggle'))
+    }
+    openMore(1)
+    byKey('step.flows[0]:del').click()
+    expect(state()).toEqual(['B:true', 'C:false'])
+    // B goes down past C: its state goes with it.
+    byKey('step.flows[0]:down').click()
+    expect(state()).toEqual(['C:false', 'B:true'])
+    // B moves to the other list: C stays closed, and a card added later does not inherit an open fold.
+    byKey('step.flows[1]:swap').click()
+    expect(state()).toEqual(['C:false', 'B:true'])
+    byKey('step.sequence[0]:del').click()
+    expect(state()).toEqual(['C:false'])
+    openMore(0)
+    store.setStep(1)
+    expect(state()).toEqual(['X:false', 'Y:false', ':false'])
+  })
+
+  it('shows a default that the file writes out as the default choice, once', () => {
+    store.commit({
+      ...store.scene,
+      edges: { ...store.scene.edges, ab: { from: 'a', to: 'b', style: 'solid', dir: 'forward', weight: 1 } },
+      groups: { g: { label: 'G', nodes: ['a'], tone: 'neutral', style: 'solid' } },
+      steps: [{ ...store.scene.steps[0], flows: [{ id: 'f1', path: ['a', 'b'], kind: 'req' }] }, store.scene.steps[1]],
+    })
+    const kind = byKey<HTMLSelectElement>('step.flows[0].kind')
+    expect([...kind.options].map((o) => o.textContent).filter((k) => k?.startsWith('req'))).toEqual(['req (request)'])
+    expect(kind.selectedOptions[0].textContent).toBe('req (request)')
+    const choices = (key: string) => [...document.querySelectorAll<HTMLElement>('[data-key]')]
+      .filter((e) => e.dataset.key!.startsWith(`${key}=`)).map((e) => `${e.dataset.key!.slice(key.length + 1)}:${e.getAttribute('aria-checked')}`)
+    store.select(['ab'])
+    expect(choices('edge:ab.style')).toEqual(['solid:true', 'dashed:false', 'dotted:false'])
+    expect(choices('edge:ab.dir')).toEqual(['one way:true', 'backwards:false', 'both ways:false', 'none:false'])
+    expect(choices('edge:ab.weight')).toEqual(['1:true', '2:false', '3:false'])
+    store.select(['g'])
+    expect(choices('group:g.style')).toEqual(['solid:true', 'dashed:false'])
+    expect(choices('group:g.tone').filter((c) => c.endsWith(':true'))).toEqual(['plain:true'])
+    expect(choices('group:g.tone')).toHaveLength(8)
+  })
 })
 
 describe('selection of several and problems', () => {

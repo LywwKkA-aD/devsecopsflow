@@ -82,6 +82,23 @@ test('the connect handle draws an edge to another node', async ({ page }) => {
   await expect(page.locator('.ed-panel-head .ed-title')).toHaveText('Arrow')
 })
 
+test('the line of a new arrow stays on screen while the wheel zooms', async ({ page }) => {
+  await open(page)
+  await hit(page, 'user').click()
+  const plug = (await page.locator('.ed-handle-connect').boundingBox())!
+  await page.mouse.move(plug.x + plug.width / 2, plug.y + plug.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(plug.x + 90, plug.y + 70, { steps: 4 })
+  const line = page.locator('.ed-rubber')
+  await expect(line).toHaveCount(1)
+  // The overlay is drawn again on every frame of the glide; the pointer does not move meanwhile.
+  await page.mouse.wheel(0, -200)
+  await page.waitForTimeout(250)
+  expect(await line.count()).toBe(1)
+  await page.mouse.up()
+  await expect(line).toHaveCount(0)
+})
+
 test('a component from the palette becomes a node shown from the current step', async ({ page }) => {
   await open(page)
   await page.locator('.ed-search').fill('queue')

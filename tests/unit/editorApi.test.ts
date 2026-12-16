@@ -260,6 +260,31 @@ describe('what a request may reach', () => {
     expect(readdirSync(outside)).toEqual(['x.ts'])
     expect(read('src/scenes/demo.ts')).toBe(DEMO)
   })
+  it('does not move a deleted scene through a trash folder that is a link out of the project', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'dsf-outside-'))
+    try {
+      symlinkSync(outside, file('.trash'))
+      expect((await api.handle('delete', { id: 'demo' })).status).toBe(400)
+      expect(read('src/scenes/demo.ts')).toBe(DEMO)
+      expect(readdirSync(outside)).toEqual([])
+      // Nor through one that leads back among the scenes, or nowhere.
+      rmSync(file('.trash'))
+      mkdirSync(file('src/scenes/inner'))
+      symlinkSync(file('src/scenes/inner'), file('.trash'))
+      expect((await api.handle('delete', { id: 'demo' })).status).toBe(400)
+      expect(readdirSync(file('src/scenes/inner'))).toEqual([])
+      rmSync(file('.trash'))
+      symlinkSync(file('nowhere'), file('.trash'))
+      expect((await api.handle('delete', { id: 'demo' })).status).toBe(400)
+      expect(read('src/scenes/demo.ts')).toBe(DEMO)
+      // A plain trash folder that is already there works.
+      rmSync(file('.trash'))
+      mkdirSync(file('.trash/scenes'), { recursive: true })
+      expect((await api.handle('delete', { id: 'demo' })).status).toBe(200)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
   it('does not write through a link that leads nowhere yet', async () => {
     mkdirSync(file('outside'))
     for (const name of ['dang', 'dang2', 'dang3']) symlinkSync(file(`outside/${name}.ts`), file(`src/scenes/${name}.ts`))

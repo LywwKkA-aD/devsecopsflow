@@ -112,6 +112,8 @@ export class Inspector {
       if (store.step !== this.lastStep) {
         this.lastStep = store.step
         this.stopPick()
+        // The cards of another step are other cards: none of them starts open.
+        for (const key of [...this.open]) if (/^(more:)?step\.(flows|sequence)\[\d+\]$/.test(key)) this.open.delete(key)
       }
       this.render()
     })
@@ -276,6 +278,26 @@ export class Inspector {
     }, children)
   }
 
+  /**
+   * Which movement cards are open, and which have "More options" open, is remembered by their place
+   * in the list. When the cards of `list` change places, `to` says where card `n` went (null: it is gone).
+   */
+  private carry(list: ops.FlowList, to: (n: number) => { list: ops.FlowList; index: number } | null): void {
+    for (const prefix of ['', 'more:']) {
+      const was: number[] = []
+      for (const key of [...this.open]) {
+        const n = new RegExp(`^${prefix}step\\.${list}\\[(\\d+)\\]$`).exec(key)?.[1]
+        if (n === undefined) continue
+        was.push(Number(n))
+        this.open.delete(key)
+      }
+      for (const n of was) {
+        const at = to(n)
+        if (at) this.open.add(`${prefix}step.${at.list}[${at.index}]`)
+      }
+    }
+  }
+
   /** A form: what is always in view, then `rest` under "More options" (`key` names that fold), in the order given. */
   private form(key: string, inView: (HTMLElement | null | false)[], rest: (HTMLElement | null | false)[]): HTMLElement {
     const folded = rest.filter(Boolean)
@@ -294,9 +316,11 @@ export class Inspector {
     if (control.kind === 'select') {
       const options: Option<unknown>[] = control.options.map((o) => ({ label: control.names?.[String(o)] ?? String(o), value: o }))
       if (control.unset !== undefined) options.unshift({ label: control.unset, value: undefined })
+      // The default written out in the file is the same choice as no value at all.
+      const value = control.unset !== undefined && control.default !== undefined && c.value === control.default ? undefined : c.value
       // A handful of choices are buttons side by side; a long list stays a dropdown.
-      if (control.swatch || options.length <= 5) return row(label, choice(c.key, options, c.value, (v) => c.set(v), { swatch: control.swatch }), help, true)
-      return row(label, selectInput(c.key, options, c.value, (v) => c.set(v)), help)
+      if (control.swatch || options.length <= 5) return row(label, choice(c.key, options, value, (v) => c.set(v), { swatch: control.swatch }), help, true)
+      return row(label, selectInput(c.key, options, value, (v) => c.set(v)), help)
     }
     if (control.kind === 'bool') {
       if (control.default === 'auto') {
@@ -732,10 +756,14 @@ export class Inspector {
     summary.appendChild(h('span', 'ed-flow-kind', flow.kind ?? 'req'))
     const other: ops.FlowList = list === 'flows' ? 'sequence' : 'flows'
     const move = (to: ops.FlowList, j: number) => {
-      // The card keeps its open state where it lands.
-      this.open.delete(key)
-      const landed = to === list ? j : (scene.steps[i][to]?.length ?? 0)
-      this.open.add(`step.${to}[${landed}]`)
+      // The card stays open where it lands, and the cards it passes keep their own state.
+      this.open.add(key)
+      const landed = to === list ? Math.min(Math.max(0, j), flows.length - 1) : (scene.steps[i][to]?.length ?? 0)
+      this.carry(list, (n) => {
+        if (n === index) return { list: to, index: landed }
+        const left = n > index ? n - 1 : n
+        return { list, index: to === list && left >= landed ? left + 1 : left }
+      })
       this.commit(ops.moveFlow(scene, i, list, index, to, j))
     }
     const parts = this.parts(FLOW_FIELDS, flow, key, (field, value, merge) => this.commit(ops.updateFlow(scene, i, list, index, { [field]: value } as Partial<Flow>), merge), { flow: { list, index } })
@@ -746,7 +774,7 @@ export class Inspector {
         this.commit(ops.addFlow(scene, i, list, structuredClone(copy)))
       }, { key: `${key}:dup` }),
       button('Delete', () => {
-        this.open.delete(key)
+        this.carry(list, (n) => (n === index ? null : { list, index: n > index ? n - 1 : n }))
         this.commit(ops.removeFlow(scene, i, list, index))
       }, { cls: 'danger', key: `${key}:del` }),
     )
@@ -757,7 +785,7 @@ export class Inspector {
         key: `${key}:swap`, title: list === 'flows' ? 'Move it to the ones that play one after another' : 'Move it to the ones that all start at once',
       }),
     )
-    card.appendChild(this.form('more:flow', [...parts.basic, tools], [...parts.more, order]))
+    card.appendChild(this.form(`more:${key}`, [...parts.basic, tools], [...parts.more, order]))
     return card
   }
 

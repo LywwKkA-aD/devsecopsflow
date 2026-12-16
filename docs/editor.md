@@ -42,7 +42,7 @@ The editor writes files on your machine, so it is fenced in:
 
 - It is part of the dev server only. A build contains neither its endpoints nor its code (a test checks this).
 - It works only on the machine the dev server runs on: open the app as `localhost` or `127.0.0.1`.
-- The endpoints that write files (`/__editor/…`) answer a request only when it comes over a loopback connection and from the app's own page (a token made at each start, a same-origin check).
-- They touch only regular files under `src/scenes/`. Links that lead out of that folder are not followed.
+- The endpoints that write files (`/__editor/…`) answer a request only when it comes over a loopback connection and from the app's own page (a token made at each start, a same-origin check). That keeps other web pages out. It does not keep out a program on the same machine: it can read the token from the page as a browser does. Do not run the dev server on a machine you share with people you do not trust.
+- They touch only regular files under `src/scenes/` (and `tests/fixtures/scenes/` when the server runs with `VITE_TEST_SCENES=1`), and move deleted scenes to `.trash/scenes/`. Links that lead out of the scene folders are not followed, and a trash folder that is a link is refused.
 - Opening a scene in the editor evaluates its file in the dev server's Node process, as `npm run scene` does. Edit only scenes you would also run.
 - The viewer can be served to a network with `--host`. The Edit button is then shown only to the local page.

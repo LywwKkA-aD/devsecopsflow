@@ -9,7 +9,7 @@ import { applySceneId, sceneIdProblem } from '../src/model/sceneId.ts'
 import type { Scene } from '../src/model/types.ts'
 import { equal, moveImports, patchScene, sceneHeader, Unpatchable } from './patch.ts'
 import { printSceneFile } from './print.ts'
-import { defineSceneImport, fileForId, findSceneFile, listSceneFiles, sceneTemplate, staysInside, type SceneFile, type SceneRoots } from './sceneFiles.ts'
+import { defineSceneImport, fileForId, findSceneFile, isPlainPath, listSceneFiles, sceneTemplate, staysInside, type SceneFile, type SceneRoots } from './sceneFiles.ts'
 
 export interface EditorDeps {
   roots: SceneRoots
@@ -237,10 +237,11 @@ export function createEditorApi(deps: EditorDeps) {
   function del(p: Record<string, unknown>): ApiResult {
     const found = find(p.id)
     if (!found) return fail(404, `no scene "${String(p.id)}"`)
-    mkdirSync(deps.trash, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     // Folders of the id stay folders: one flat name could be longer than a file name may be.
     const kept = join(deps.trash, `${found.id}.${stamp}.ts`)
+    // The trash is a plain folder of the project: a link on the way to it is not followed, wherever it leads.
+    if (!isPlainPath(dirname(roots.src), kept)) return fail(400, 'the trash folder is not a plain folder of the project')
     mkdirSync(dirname(kept), { recursive: true })
     deps.touched?.(found.file, null)
     renameSync(found.file, kept)

@@ -19,10 +19,12 @@ export type Control =
   | { kind: 'text'; multiline?: boolean; placeholder?: string; required?: boolean }
   | { kind: 'number'; min?: number; max?: number; step?: number; integer?: boolean; placeholder?: string }
   /**
-   * `unset` is the label of the choice that removes the key (the model's default). `names` gives a
-   * choice a friendlier caption; `swatch` shows the choices as colors (the values are tones).
+   * `unset` is the label of the choice that removes the key (the model's default). `default` is that
+   * default as a value, when it has one: a scene that writes it out shows the `unset` choice, not
+   * a second one that looks the same. `names` gives a choice a friendlier caption; `swatch` shows
+   * the choices as colors (the values are tones).
    */
-  | { kind: 'select'; options: readonly (string | number)[]; unset?: string; names?: Record<string, string>; swatch?: boolean }
+  | { kind: 'select'; options: readonly (string | number)[]; unset?: string; default?: string | number; names?: Record<string, string>; swatch?: boolean }
   /** `default` is what a missing key means; `'auto'` offers default / yes / no. */
   | { kind: 'bool'; default: boolean | 'auto' }
   | { kind: 'custom'; editor: CustomEditor }
@@ -44,10 +46,13 @@ const custom = (label: string, editor: CustomEditor, help?: string): FieldSpec =
 const select = (label: string, options: readonly (string | number)[], unset?: string, help?: string, names?: Record<string, string>): FieldSpec =>
   ({ label, help, control: { kind: 'select', options, unset, names } })
 const basic = (spec: FieldSpec): FieldSpec => ({ ...spec, basic: true })
+/** `spec` (a select) with the value a missing key stands for. */
+const defaults = (spec: FieldSpec, value: string | number): FieldSpec =>
+  (spec.control.kind === 'select' ? { ...spec, control: { ...spec.control, default: value } } : spec)
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 const COLORS = TONE_VALUES.filter((t) => t !== 'neutral')
-const color = (label: string, unset: string): FieldSpec => ({ label, control: { kind: 'select', options: COLORS, unset, swatch: true } })
+const color = (label: string, unset: string): FieldSpec => ({ label, control: { kind: 'select', options: COLORS, unset, default: 'neutral', swatch: true } })
 
 export const SCENE_FIELDS: Fields<Scene> = {
   title: basic(need('Name of the scene')),
@@ -78,11 +83,11 @@ export const NODE_FIELDS: Fields<NodeDef> = {
 
 export const EDGE_FIELDS: Fields<EdgeDef> = {
   label: basic(text('Text on the arrow')),
-  style: basic(select('Line', ['dashed', 'dotted'], 'solid')),
-  dir: basic(select('Arrowheads', ['back', 'both', 'none'], 'one way', undefined, { back: 'backwards', both: 'both ways', none: 'none' })),
+  style: basic(defaults(select('Line', ['dashed', 'dotted'], 'solid'), 'solid')),
+  dir: basic(defaults(select('Arrowheads', ['back', 'both', 'none'], 'one way', undefined, { back: 'backwards', both: 'both ways', none: 'none' }), 'forward')),
   bend: select('Corner', ['h', 'v'], 'straight', 'h: leave sideways, v: leave up or down. Ignored when the arrow has bend points.', { h: 'sideways first', v: 'up or down first' }),
   via: custom('Bend points', 'waypoints', 'Grid cells the line passes through. Double-click the arrow to add one, drag to move, double-click a point to remove.'),
-  weight: select('Thickness', [2, 3], '1'),
+  weight: defaults(select('Thickness', [2, 3], '1'), 1),
   from: custom('Starts at', 'nodeRef'),
   to: custom('Ends at', 'nodeRef'),
   fromSide: select('Leaves from', SIDES, 'auto'),
@@ -92,7 +97,7 @@ export const EDGE_FIELDS: Fields<EdgeDef> = {
 export const GROUP_FIELDS: Fields<GroupDef> = {
   label: basic(need('Name')),
   tone: basic(color('Color', 'plain')),
-  style: basic(select('Border', ['dashed'], 'solid')),
+  style: basic(defaults(select('Border', ['dashed'], 'solid'), 'solid')),
   nodes: custom('Blocks inside', 'nodeList'),
   groups: custom('Zones inside', 'groupList'),
   link: custom('Opens another scene', 'sceneLink', 'Clicking the zone in the viewer opens that scene.'),
@@ -119,7 +124,7 @@ export const STEP_FIELDS: Fields<Step> = {
 
 export const FLOW_FIELDS: Fields<Flow> = {
   path: basic(custom('Route', 'flowPath', 'The blocks the dot visits; neighbours must be joined by an arrow.')),
-  kind: basic(select('What travels', (Object.keys(FLOW_KINDS) as string[]).filter((k) => k !== 'req'), 'req (request)', undefined, { res: 'res (answer)' })),
+  kind: basic(defaults(select('What travels', (Object.keys(FLOW_KINDS) as string[]).filter((k) => k !== 'req'), 'req (request)', undefined, { res: 'res (answer)' }), 'req')),
   label: basic(text('Text on the dot')),
   rate: { label: 'Dots per second', control: { kind: 'number', min: 0.1, max: 20, step: 0.1, placeholder: '1' } },
   on: custom('When it arrives', 'arrive', 'Changes made when the first dot arrives.'),
@@ -139,7 +144,7 @@ export const CALLOUT_FIELDS: Fields<Callout> = {
 
 export const TAG_FIELDS: Fields<Tag> = {
   text: need('Text'),
-  tone: select('Color', COLORS, 'neutral'),
+  tone: defaults(select('Color', COLORS, 'neutral'), 'neutral'),
 }
 
 export const STATE_OPTIONS = NODE_STATE_VALUES

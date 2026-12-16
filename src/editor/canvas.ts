@@ -252,7 +252,8 @@ export class Canvas {
   private drawOverlay(): void {
     const px = this.camera.unitsPerPixel
     const o = this.overlay
-    o.replaceChildren()
+    // What a drag in progress draws (the line of a new arrow, the selection frame) stays through a redraw.
+    o.replaceChildren(...o.querySelectorAll('.ed-rubber, .ed-marquee'))
     const scene = this.store.scene
     for (const id of this.problems) {
       const r = this.rects[id] ?? this.zones[id]

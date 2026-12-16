@@ -65,6 +65,22 @@ export function staysInside(dir: string, file: string): boolean {
   return real === root || real.startsWith(root + sep)
 }
 
+/**
+ * Whether the way from `dir` down to `file` holds no symbolic link: what exists of it so far is
+ * where its name says. Stricter than `staysInside`, which lets a link point elsewhere inside `dir`.
+ */
+export function isPlainPath(dir: string, file: string): boolean {
+  if (!file.startsWith(dir + sep)) return false
+  let at = dirname(file)
+  // lstat, so a link that leads nowhere counts as there.
+  while (at !== dir && !lstatSync(at, { throwIfNoEntry: false })) at = dirname(at)
+  try {
+    return realpathSync(at) === join(realpathSync(dir), relative(dir, at))
+  } catch {
+    return false
+  }
+}
+
 /** Whether `file` is a scene file that exists in `dir`: a regular file, not a folder and not a link. */
 const isSceneFile = (dir: string, file: string): boolean =>
   (lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false) && staysInside(dir, file)
