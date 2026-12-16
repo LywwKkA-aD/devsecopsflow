@@ -1,4 +1,5 @@
 import type { Point } from '../render/geometry'
+import type { Sketch } from '../render/sketch'
 import { area, INK, NONE, PAD, phoneBody, terminalWindow } from './motifs'
 import { registerComponent } from './registry'
 
@@ -271,5 +272,90 @@ registerComponent('ssh-gate', {
     const { X, Y, w, h } = area(box, 1.4)
     terminalWindow(s, X(0), Y(0), w * 0.86, h * 0.86)
     s.lock(X(0.64), Y(0.4), X(1) - X(0.64), Y(1) - Y(0.4))
+  },
+})
+
+/** A key drawn like the `key` component: neutral body, amber eye; x,y = top-left of its box. */
+function keyMark(s: Sketch, x: number, y: number, w: number, h: number): void {
+  s.key(x, y, w, h)
+  const d = Math.min(h, w * 0.4)
+  s.circle(x + d * 0.4, y + h / 2, d * 0.36, { tone: 'amber', fill: 'ink', weight: 0.5 })
+}
+
+/** Three dot-separated parts, the way a signed token is written. */
+registerComponent('token', {
+  category: 'security',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 2)
+    const cw = w * 0.25
+    const gap = (w - 3 * cw) / 2
+    for (let i = 0; i < 3; i++) {
+      const cx = X(0) + i * (cw + gap)
+      s.roundRect(cx, Y(0), cw, h, Math.min(cw, h) * 0.24)
+      s.line(cx + cw * 0.22, Y(0.5), cx + cw * 0.78, Y(0.5), { ...NONE, weight: 1.1 })
+    }
+    for (let i = 0; i < 2; i++) {
+      s.circle(X(0) + cw + gap / 2 + i * (cw + gap), Y(0.82), gap * 0.62, { tone: 'amber', fill: 'ink', weight: 0.5 })
+    }
+  },
+})
+
+/** A shield with a crack through it. */
+registerComponent('vulnerability', {
+  category: 'security',
+  draw(s, box) {
+    const { x, y, w, h, P } = area(box, 0.86)
+    s.shield(x, y, w, h)
+    s.polyline(
+      [P(0.54, 0.1), P(0.4, 0.32), P(0.6, 0.46), P(0.42, 0.68), P(0.5, 0.9)],
+      { tone: 'red', fill: 'none', weight: 1.7 },
+    )
+  },
+})
+
+/** A person and the key that comes with the role. */
+registerComponent('role', {
+  category: 'security',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.1)
+    s.person(X(0), Y(0), w * 0.62, h)
+    keyMark(s, X(0.4), Y(0.6), X(1) - X(0.4), h * 0.3)
+  },
+})
+
+/** A sealed chip with pins: the key stays inside the case. */
+registerComponent('hsm', {
+  category: 'security',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.3)
+    let pins = ''
+    for (const fy of [0.25, 0.5, 0.75]) pins += `M${X(0)} ${Y(fy)} H${X(0.12)} M${X(0.88)} ${Y(fy)} H${X(1)} `
+    s.path(pins.trim(), { ...NONE, weight: 1.3 })
+    const m = Math.min(w, h)
+    s.roundRect(X(0.12), Y(0), X(0.88) - X(0.12), h, m * 0.1)
+    s.roundRect(X(0.19), Y(0.1), X(0.81) - X(0.19), h * 0.8, m * 0.06, NONE)
+    keyMark(s, X(0.28), Y(0.36), X(0.72) - X(0.28), h * 0.28)
+  },
+})
+
+/** A bell jar over a bug: it runs, but it cannot get out. */
+registerComponent('sandbox', {
+  category: 'security',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.05)
+    s.circle(X(0.5), Y(0.07), h * 0.12)
+    s.path(
+      `M${X(0.1)} ${Y(0.88)} V${Y(0.48)} C${X(0.1)} ${Y(0.24)} ${X(0.3)} ${Y(0.12)} ${X(0.5)} ${Y(0.12)} ` +
+        `C${X(0.7)} ${Y(0.12)} ${X(0.9)} ${Y(0.24)} ${X(0.9)} ${Y(0.48)} V${Y(0.88)} Z`,
+    )
+    s.roundRect(X(0), Y(0.88), w, Y(1) - Y(0.88), h * 0.04)
+    const red = { tone: 'red', fill: 'none', weight: 1.2 } as const
+    const cx = X(0.5)
+    s.ellipse(cx, Y(0.62), w * 0.2, h * 0.3, red)
+    s.circle(cx, Y(0.41), h * 0.13, red)
+    for (const [fy, dy] of [[0.54, -0.06], [0.63, 0], [0.72, 0.06]]) {
+      s.line(cx - w * 0.1, Y(fy), cx - w * 0.2, Y(fy + dy), red)
+      s.line(cx + w * 0.1, Y(fy), cx + w * 0.2, Y(fy + dy), red)
+    }
   },
 })

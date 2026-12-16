@@ -21,6 +21,7 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     actor: { summary: 'A person in a role that is not a user or a developer (operator, auditor, manager).' },
     decision: { summary: 'Decision diamond: a yes/no or routing point in a process.' },
     timer: { summary: 'Timer or schedule that starts something (delay, timeout, maintenance window).' },
+    checklist: { summary: 'Checklist: a runbook or a list of requirements to tick off.' },
   },
   clients: {
     user: { summary: 'One end user.' },
@@ -43,6 +44,9 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     proxy: { summary: 'Forward or reverse proxy.' },
     'ingress-controller': { summary: 'Kubernetes ingress controller: HTTP entry into a cluster.' },
     'mesh-vpn': { summary: 'Mesh VPN: peers connected to each other directly (WireGuard-style overlay).' },
+    'nat-gateway': { summary: 'NAT gateway: private addresses reach the outside through one public address.' },
+    'service-mesh': { summary: 'Service mesh: sidecar proxies that carry the traffic between services.' },
+    'circuit-breaker': { summary: 'Circuit breaker: stops calls to a failing service until it recovers.' },
   },
   compute: {
     server: { summary: 'Physical or generic server.' },
@@ -60,6 +64,8 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     api: { summary: 'Backend API service.' },
     hypervisor: { summary: 'Hypervisor or virtualization host carrying VMs.' },
     gpu: { summary: 'GPU or accelerator node.' },
+    autoscaler: { summary: 'Autoscaler: adds or removes instances with the load (HPA, scaling group).' },
+    daemon: { summary: 'Long-running system service on a host (systemd unit, agent).' },
   },
   data: {
     database: {
@@ -83,12 +89,18 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     backup: { summary: 'Backup copy or backup storage.' },
     'config-file': { summary: 'Configuration file (YAML, env, manifest).' },
     'vector-store': { summary: 'Vector database for embeddings.' },
+    snapshot: { summary: 'Point-in-time snapshot of a disk or a database.' },
+    'schema-migration': { summary: 'Schema migration: a versioned change to the structure of a database.' },
   },
   ai: {
     llm: { summary: 'Large language model.' },
     'llm-gateway': { summary: 'Gateway or router in front of LLM providers (keys, limits, logging).' },
     'ai-agent': { summary: 'AI agent that plans and calls tools.' },
     'mcp-server': { summary: 'MCP server: a tool provider plugged into a model or agent.' },
+    'embedding-model': { summary: 'Embedding model: turns text into vectors.' },
+    guardrail: { summary: 'Guardrail: checks what goes into a model or comes out of it.' },
+    prompt: { summary: 'Prompt or system instructions given to a model.' },
+    'knowledge-base': { summary: 'Documents a model looks things up in (RAG sources).' },
   },
   cicd: {
     'git-repo': { summary: 'Git repository.' },
@@ -109,6 +121,11 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     signer: { summary: 'Artifact or image signing.' },
     developer: { summary: 'A developer or engineer at work.' },
     ansible: { summary: 'Configuration management run: a playbook applied to machines.' },
+    iac: { summary: 'Infrastructure as code: plans that create infrastructure (Terraform, Pulumi).' },
+    'helm-chart': { summary: 'Helm chart or another packaged set of Kubernetes manifests.' },
+    'feature-flag': { summary: 'Feature flag: turns a feature on or off without a deploy.' },
+    'secret-scanner': { summary: 'Secret scanning: finds credentials committed to code.' },
+    release: { summary: 'A release: a tagged version ready to ship.' },
   },
   security: {
     'secrets-vault': { summary: 'Secrets manager or vault.' },
@@ -128,6 +145,11 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     'audit-log': { summary: 'Audit trail of who did what.' },
     'runtime-sensor': { summary: 'Runtime security sensor or agent (eBPF, EDR).' },
     'ssh-gate': { summary: 'SSH bastion or jump host.' },
+    token: { summary: 'Short-lived token: JWT, session or access token.' },
+    vulnerability: { summary: 'A known vulnerability or finding (CVE).' },
+    role: { summary: 'Role with its permissions (RBAC, IAM role).' },
+    hsm: { summary: 'HSM or KMS: keys that never leave the hardware.' },
+    sandbox: { summary: 'Sandbox: an isolated place to run untrusted code.' },
   },
   observability: {
     monitoring: { summary: 'Metrics collection and monitoring system.' },
@@ -140,6 +162,10 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     'web-analytics': { summary: 'Web or product analytics.' },
     'error-tracker': { summary: 'Error tracking: exceptions and stack traces.' },
     'uptime-monitor': { summary: 'External uptime monitoring that checks on a schedule.' },
+    tracing: { summary: 'Distributed tracing: one request followed across services.' },
+    slo: { summary: 'Service level objective: the target a service is measured against.' },
+    'on-call': { summary: 'The person on call who gets paged.' },
+    'status-page': { summary: 'Public status page.' },
   },
   messaging: {
     'mail-server': { summary: 'Mail server or SMTP relay.' },
@@ -148,6 +174,8 @@ export const CATALOG: Record<Category, Record<string, ComponentInfo>> = {
     webhook: { summary: 'Webhook endpoint or an outgoing webhook call.' },
     'external-api': { summary: 'Third-party API or SaaS outside your system.' },
     'payment-provider': { summary: 'Payment service provider.' },
+    ticket: { summary: 'Ticket or issue in a tracker.' },
+    'push-notification': { summary: 'Push notification to a device.' },
   },
 }
 

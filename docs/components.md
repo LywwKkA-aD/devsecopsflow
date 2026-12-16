@@ -5,7 +5,7 @@
 Every value of `NodeDef.type`, by category. `#/gallery` in the running app shows how each one is drawn.
 To add a component or a variant see [extending.md](extending.md).
 
-## generic (6)
+## generic (7)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ To add a component or a variant see [extending.md](extending.md).
 | `actor` | A person in a role that is not a user or a developer (operator, auditor, manager). |  |
 | `decision` | Decision diamond: a yes/no or routing point in a process. |  |
 | `timer` | Timer or schedule that starts something (delay, timeout, maintenance window). |  |
+| `checklist` | Checklist: a runbook or a list of requirements to tick off. |  |
 
 ## clients (6)
 
@@ -27,7 +28,7 @@ To add a component or a variant see [extending.md](extending.md).
 | `laptop` | Laptop or workstation as the client. |  |
 | `iot` | IoT or embedded device. |  |
 
-## network (12)
+## network (15)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -43,8 +44,11 @@ To add a component or a variant see [extending.md](extending.md).
 | `proxy` | Forward or reverse proxy. |  |
 | `ingress-controller` | Kubernetes ingress controller: HTTP entry into a cluster. |  |
 | `mesh-vpn` | Mesh VPN: peers connected to each other directly (WireGuard-style overlay). |  |
+| `nat-gateway` | NAT gateway: private addresses reach the outside through one public address. |  |
+| `service-mesh` | Service mesh: sidecar proxies that carry the traffic between services. |  |
+| `circuit-breaker` | Circuit breaker: stops calls to a failing service until it recovers. |  |
 
-## compute (15)
+## compute (17)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -63,8 +67,10 @@ To add a component or a variant see [extending.md](extending.md).
 | `api` | Backend API service. |  |
 | `hypervisor` | Hypervisor or virtualization host carrying VMs. |  |
 | `gpu` | GPU or accelerator node. |  |
+| `autoscaler` | Autoscaler: adds or removes instances with the load (HPA, scaling group). |  |
+| `daemon` | Long-running system service on a host (systemd unit, agent). |  |
 
-## data (18)
+## data (20)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -86,8 +92,10 @@ To add a component or a variant see [extending.md](extending.md).
 | `backup` | Backup copy or backup storage. |  |
 | `config-file` | Configuration file (YAML, env, manifest). |  |
 | `vector-store` | Vector database for embeddings. |  |
+| `snapshot` | Point-in-time snapshot of a disk or a database. |  |
+| `schema-migration` | Schema migration: a versioned change to the structure of a database. |  |
 
-## ai (4)
+## ai (8)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -95,8 +103,12 @@ To add a component or a variant see [extending.md](extending.md).
 | `llm-gateway` | Gateway or router in front of LLM providers (keys, limits, logging). |  |
 | `ai-agent` | AI agent that plans and calls tools. |  |
 | `mcp-server` | MCP server: a tool provider plugged into a model or agent. |  |
+| `embedding-model` | Embedding model: turns text into vectors. |  |
+| `guardrail` | Guardrail: checks what goes into a model or comes out of it. |  |
+| `prompt` | Prompt or system instructions given to a model. |  |
+| `knowledge-base` | Documents a model looks things up in (RAG sources). |  |
 
-## cicd (18)
+## cicd (23)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -118,8 +130,13 @@ To add a component or a variant see [extending.md](extending.md).
 | `signer` | Artifact or image signing. |  |
 | `developer` | A developer or engineer at work. |  |
 | `ansible` | Configuration management run: a playbook applied to machines. |  |
+| `iac` | Infrastructure as code: plans that create infrastructure (Terraform, Pulumi). |  |
+| `helm-chart` | Helm chart or another packaged set of Kubernetes manifests. |  |
+| `feature-flag` | Feature flag: turns a feature on or off without a deploy. |  |
+| `secret-scanner` | Secret scanning: finds credentials committed to code. |  |
+| `release` | A release: a tagged version ready to ship. |  |
 
-## security (14)
+## security (19)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -137,8 +154,13 @@ To add a component or a variant see [extending.md](extending.md).
 | `audit-log` | Audit trail of who did what. |  |
 | `runtime-sensor` | Runtime security sensor or agent (eBPF, EDR). |  |
 | `ssh-gate` | SSH bastion or jump host. |  |
+| `token` | Short-lived token: JWT, session or access token. |  |
+| `vulnerability` | A known vulnerability or finding (CVE). |  |
+| `role` | Role with its permissions (RBAC, IAM role). |  |
+| `hsm` | HSM or KMS: keys that never leave the hardware. |  |
+| `sandbox` | Sandbox: an isolated place to run untrusted code. |  |
 
-## observability (10)
+## observability (14)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -152,8 +174,12 @@ To add a component or a variant see [extending.md](extending.md).
 | `web-analytics` | Web or product analytics. |  |
 | `error-tracker` | Error tracking: exceptions and stack traces. |  |
 | `uptime-monitor` | External uptime monitoring that checks on a schedule. |  |
+| `tracing` | Distributed tracing: one request followed across services. |  |
+| `slo` | Service level objective: the target a service is measured against. |  |
+| `on-call` | The person on call who gets paged. |  |
+| `status-page` | Public status page. |  |
 
-## messaging (6)
+## messaging (8)
 
 | Type | Stands for | Variants |
 | --- | --- | --- |
@@ -163,3 +189,5 @@ To add a component or a variant see [extending.md](extending.md).
 | `webhook` | Webhook endpoint or an outgoing webhook call. |  |
 | `external-api` | Third-party API or SaaS outside your system. |  |
 | `payment-provider` | Payment service provider. |  |
+| `ticket` | Ticket or issue in a tracker. |  |
+| `push-notification` | Push notification to a device. |  |

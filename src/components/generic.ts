@@ -62,3 +62,25 @@ registerComponent('timer', {
     s.line(cx, cy, cx + d * 0.24, cy + d * 0.08)
   },
 })
+
+/** A sheet of tick boxes: two done, one still open. */
+registerComponent('checklist', {
+  category: 'generic',
+  draw(s, box) {
+    const { x, y, w, h } = fitAspect(box, 0.85, 0.94)
+    s.rect(x, y, w, h)
+    const b = Math.min(w * 0.22, h * 0.17)
+    const bx = x + w * 0.14
+    ;[0.24, 0.5, 0.76].forEach((fy, i) => {
+      const cy = y + h * fy
+      s.rect(bx, cy - b / 2, b, b, { fill: 'none', weight: 0.9 })
+      if (i < 2) {
+        s.polyline(
+          [{ x: bx + b * 0.2, y: cy }, { x: bx + b * 0.45, y: cy + b * 0.3 }, { x: bx + b * 1.05, y: cy - b * 0.5 }],
+          { fill: 'none', weight: 1.4 },
+        )
+      }
+      s.line(bx + b * 1.7, cy, x + w * (i === 1 ? 0.68 : 0.86), cy, { fill: 'none', weight: 0.9 })
+    })
+  },
+})

@@ -235,3 +235,52 @@ registerComponent('mesh-vpn', {
     for (const p of pts) s.circle(p.x, p.y, d)
   },
 })
+
+/** Address translation: out on top, back in below; the dot is the one public address they share. */
+registerComponent('nat-gateway', {
+  category: 'network',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.4)
+    s.roundRect(x, y, w, h, Math.min(w, h) * 0.14)
+    const yo = y + h * 0.34
+    const yi = y + h * 0.68
+    s.arrow(x + w * 0.3, yo, x + w * 0.84, yo, { ...none, weight: 1.2 })
+    s.arrow(x + w * 0.84, yi, x + w * 0.16, yi, { ...none, weight: 1.2 })
+    s.circle(x + w * 0.2, yo, Math.min(w, h) * 0.17, { tone: 'blue', fill: 'ink', weight: 0.5 })
+  },
+})
+
+/** Four services, each with its sidecar (the dots); the traffic runs between the sidecars only. */
+registerComponent('service-mesh', {
+  category: 'network',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.3)
+    const q = Math.min(w, h) * 0.36
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    const svc = corners.map(([fx, fy]) => ({ x: x + fx * (w - q), y: y + fy * (h - q) }))
+    const side: Point[] = corners.map(([fx, fy], i) => ({ x: svc[i].x + (fx ? 0 : q), y: svc[i].y + (fy ? 0 : q) }))
+    let m = ''
+    for (let i = 0; i < 4; i++) {
+      for (let j = i + 1; j < 4; j++) m += `M${side[i].x} ${side[i].y} L${side[j].x} ${side[j].y} `
+    }
+    s.path(m.trim(), none)
+    for (const p of svc) s.roundRect(p.x, p.y, q, q, q * 0.18)
+    for (const p of side) s.circle(p.x, p.y, q * 0.42, { tone: 'blue', fill: 'ink', weight: 0.5 })
+  },
+})
+
+/** A switch in the line, open: calls stop here until the lever (the accent) closes again. */
+registerComponent('circuit-breaker', {
+  category: 'network',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.6)
+    s.roundRect(x + w * 0.14, y, w * 0.72, h, Math.min(w, h) * 0.12)
+    const cy = y + h * 0.64
+    const d = h * 0.15
+    s.line(x, cy, x + w * 0.34, cy, none)
+    s.line(x + w * 0.66, cy, x + w, cy, none)
+    s.line(x + w * 0.34, cy, x + w * 0.6, y + h * 0.2, { tone: 'amber', fill: 'none', weight: 1.9 })
+    s.circle(x + w * 0.34, cy, d, ink)
+    s.circle(x + w * 0.66, cy, d, ink)
+  },
+})

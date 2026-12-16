@@ -238,3 +238,43 @@ registerComponent('gpu', {
     s.path(fins.trim(), none)
   },
 })
+
+/** Scale out and in: a two-headed arrow over a row of instances; the plus marks the one being added. */
+registerComponent('autoscaler', {
+  category: 'compute',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.5)
+    const ay = y + h * 0.15
+    s.arrow(x + w * 0.05, ay, x + w * 0.95, ay, { fill: 'none', head: 'both', weight: 1.1 })
+    const q = Math.min(h * 0.58, w * 0.29)
+    const gap = (w - 3 * q) / 2
+    const qy = y + h - q
+    for (let i = 0; i < 3; i++) s.roundRect(x + i * (q + gap), qy, q, q, q * 0.16)
+    const cx = x + w - q / 2
+    const cy = qy + q / 2
+    const k = q * 0.26
+    s.line(cx - k, cy, cx + k, cy, { tone: 'blue', fill: 'none', weight: 1.7 })
+    s.line(cx, cy - k, cx, cy + k, { tone: 'blue', fill: 'none', weight: 1.7 })
+  },
+})
+
+/** A unit that runs forever: the loop never ends, the dot is its "active" light. */
+registerComponent('daemon', {
+  category: 'compute',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.35)
+    s.roundRect(x, y, w, h, Math.min(w, h) * 0.14)
+    const cx = x + w / 2
+    const cy = y + h * 0.58
+    const a = w * 0.32
+    const b = h * 0.2
+    s.path(
+      `M${cx} ${cy} C${cx + a * 0.45} ${cy - b * 1.5} ${cx + a} ${cy - b} ${cx + a} ${cy} ` +
+        `C${cx + a} ${cy + b} ${cx + a * 0.45} ${cy + b * 1.5} ${cx} ${cy} ` +
+        `C${cx - a * 0.45} ${cy - b * 1.5} ${cx - a} ${cy - b} ${cx - a} ${cy} ` +
+        `C${cx - a} ${cy + b} ${cx - a * 0.45} ${cy + b * 1.5} ${cx} ${cy}`,
+      { fill: 'none', weight: 1.4 },
+    )
+    s.circle(x + w * 0.86, y + h * 0.18, h * 0.13, { tone: 'blue', fill: 'ink', weight: 0.5 })
+  },
+})

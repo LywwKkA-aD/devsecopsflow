@@ -350,3 +350,82 @@ registerComponent('ansible', {
     s.polygon([P(0.52, 0.7), P(0.84, 0.82), P(0.52, 0.94)], { tone: 'red', fill: 'ink', weight: 0.5 })
   },
 })
+
+/** Code on the left, the infrastructure it creates on the right. */
+registerComponent('iac', {
+  category: 'cicd',
+  draw(s, box) {
+    const { X, Y, h } = area(box, 1.45)
+    s.doc(X(0), Y(0), X(0.42) - X(0), h)
+    codeGlyph(s, X(0.2), Y(0.58), h * 0.26, { weight: 1.2 })
+    s.arrow(X(0.46), Y(0.5), X(0.6), Y(0.5), NONE)
+    const bw = X(0.18) - X(0)
+    const bh = h * 0.36
+    s.rect(X(0.72), Y(0.12), bw, bh)
+    s.rect(X(0.62), Y(0.56), bw, bh)
+    s.rect(X(0.82), Y(0.56), bw, bh)
+  },
+})
+
+/** A packaged chart: a page of manifests with a ship's wheel on it. */
+registerComponent('helm-chart', {
+  category: 'cicd',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.05)
+    s.doc(X(0), Y(0), X(0.72) - X(0), h)
+    s.line(X(0.12), Y(0.2), X(0.4), Y(0.2), { ...NONE, weight: 0.9 })
+    s.line(X(0.12), Y(0.34), X(0.3), Y(0.34), { ...NONE, weight: 0.9 })
+    const cx = X(0.63)
+    const cy = Y(0.65)
+    const r = Math.min(w, h) * 0.27
+    s.circle(cx, cy, r * 1.7)
+    let spokes = ''
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      spokes += `M${cx + r * 0.3 * Math.cos(a)} ${cy + r * 0.3 * Math.sin(a)} L${cx + r * 1.2 * Math.cos(a)} ${cy + r * 1.2 * Math.sin(a)} `
+    }
+    s.path(spokes.trim(), NONE)
+    s.circle(cx, cy, r * 0.56, { tone: 'blue', fill: 'ink', weight: 0.5 })
+  },
+})
+
+/** A switch that is on, with the flag it raises. */
+registerComponent('feature-flag', {
+  category: 'cicd',
+  draw(s, box) {
+    const { X, Y, P, w, h } = area(box, 1.5)
+    const ph = h * 0.48
+    const py = Y(1) - ph
+    s.line(X(0.22), py, X(0.22), Y(0), { ...NONE, weight: 1.3 })
+    s.polygon([P(0.22, 0), P(0.62, 0.13), P(0.22, 0.3)])
+    s.roundRect(X(0), py, w, ph, ph / 2)
+    s.line(X(0.14), py + ph / 2, X(0.4), py + ph / 2, { ...NONE, weight: 0.9 })
+    s.circle(X(1) - ph / 2, py + ph / 2, ph * 0.72, { tone: 'teal', fill: 'ink', weight: 0.5 })
+  },
+})
+
+/** The scanner family (sast, dast, sca) looking at a key left in a file. */
+registerComponent('secret-scanner', {
+  category: 'cicd',
+  draw(s, box) {
+    const a = area(box, 1.2)
+    const { X, Y, h } = a
+    s.doc(X(0), Y(0), X(0.66) - X(0), h)
+    const kh = h * 0.2
+    s.key(X(0.08), Y(0.3), X(0.5) - X(0.08), kh)
+    s.circle(X(0.08) + kh * 0.4, Y(0.3) + kh / 2, kh * 0.36, { tone: 'amber', fill: 'ink', weight: 0.5 })
+    scanLens(s, a)
+  },
+})
+
+/** A version tag; the orange eyelet is the commit it points at. */
+registerComponent('release', {
+  category: 'cicd',
+  draw(s, box) {
+    const { X, Y, P, h } = area(box, 1.5)
+    s.polygon([P(0, 0.5), P(0.3, 0), P(1, 0), P(1, 1), P(0.3, 1)])
+    s.circle(X(0.26), Y(0.5), h * 0.2, HEAD)
+    s.line(X(0.48), Y(0.36), X(0.86), Y(0.36), { ...NONE, weight: 1.3 })
+    s.line(X(0.48), Y(0.64), X(0.72), Y(0.64), { ...NONE, weight: 0.9 })
+  },
+})

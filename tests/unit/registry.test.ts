@@ -24,10 +24,10 @@ describe('registry', () => {
     registerComponent('__test-dup', noop)
     expect(() => registerComponent('__test-dup', noop)).toThrow(/__test-dup/)
   })
-  it('REQUIRED_TYPES lists 109 unique types', () => {
+  it('REQUIRED_TYPES lists 137 unique types', () => {
     const all = Object.values(REQUIRED_TYPES).flat()
-    expect(all.length).toBe(109)
-    expect(new Set(all).size).toBe(109)
+    expect(all.length).toBe(137)
+    expect(new Set(all).size).toBe(137)
     expect(Object.keys(REQUIRED_TYPES)).toEqual([
       'generic', 'clients', 'network', 'compute', 'data', 'ai', 'cicd', 'security', 'observability', 'messaging',
     ])

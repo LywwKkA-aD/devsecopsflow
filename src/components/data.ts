@@ -371,3 +371,42 @@ registerComponent('vector-store', {
     for (const [fx, fy] of dots) s.circle(b.cx + fx * hw, b.cy + fy * hh, d, { tone: 'violet', fill: 'ink', weight: 0.6 })
   },
 })
+
+/** The copy frozen in a viewfinder frame (the accent). */
+registerComponent('snapshot', {
+  category: 'data',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.15, scaledPad(box))
+    const cw = w * 0.5
+    const ch = h * 0.74
+    s.cylinder(x + (w - cw) / 2, y + (h - ch) / 2, cw, ch)
+    const k = Math.min(w, h) * 0.24
+    s.path(
+      `M${x} ${y + k} V${y} H${x + k} M${x + w - k} ${y} H${x + w} V${y + k} ` +
+        `M${x + w} ${y + h - k} V${y + h} H${x + w - k} M${x + k} ${y + h} H${x} V${y + h - k}`,
+      { tone: 'blue', fill: 'none', weight: 1.5 },
+    )
+  },
+})
+
+/** The same table before and after: the new column is the accent. */
+registerComponent('schema-migration', {
+  category: 'data',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.6, scaledPad(box))
+    const tw = w * 0.36
+    const head = h * 0.26
+    const grid = (tx: number, cols: number) => {
+      let d = `M${tx} ${y + head} H${tx + tw} `
+      for (let i = 1; i < cols; i++) d += `M${tx + (tw * i) / cols} ${y} V${y + h} `
+      s.path(d.trim(), { fill: 'none', weight: 0.8 })
+    }
+    s.rect(x, y, tw, h)
+    grid(x, 2)
+    s.arrow(x + tw + w * 0.05, y + h / 2, x + w - tw - w * 0.05, y + h / 2, NONE)
+    const rx = x + w - tw
+    s.rect(rx, y, tw, h)
+    s.rect(rx + (tw * 2) / 3, y, tw / 3, h, { tone: 'amber' })
+    grid(rx, 3)
+  },
+})

@@ -45,8 +45,8 @@ function points(g: SVGGElement): { x: number; y: number }[] {
 const cases = CATEGORIES.flatMap((cat) => REQUIRED_TYPES[cat].map((type) => [cat, type] as const))
 
 describe('cicd, security, observability components', () => {
-  it('cover 42 types', () => {
-    expect(cases.length).toBe(42)
+  it('cover 56 types', () => {
+    expect(cases.length).toBe(56)
   })
 
   it.each(cases)('%s/%s is registered in its category', (cat, type) => {

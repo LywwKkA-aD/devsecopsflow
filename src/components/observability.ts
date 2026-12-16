@@ -1,5 +1,5 @@
 import type { Point } from '../render/geometry'
-import { area, INK, NONE } from './motifs'
+import { area, INK, NONE, windowChrome } from './motifs'
 import { registerComponent } from './registry'
 
 /** Card corner radius, matching the generic `box`. */
@@ -191,5 +191,77 @@ registerComponent('uptime-monitor', {
       { tone: 'green', fill: 'none', weight: 2 },
     )
     s.circle(cx, cy, h * 0.05, INK)
+  },
+})
+
+/** A trace: the spans of one request, each starting inside its parent; one of them is the slow one. */
+registerComponent('tracing', {
+  category: 'observability',
+  draw(s, box) {
+    const { x, y, w, h, X, Y } = area(box, 1.4)
+    s.roundRect(x, y, w, h, cardRadius(w, h))
+    // Thick strokes, not filled bars: ink fills turn light in the dark theme and get noisy when dashed.
+    const spans: [number, number, number, boolean][] = [
+      [0.2, 0.12, 0.88, false], [0.4, 0.22, 0.5, false], [0.6, 0.38, 0.82, true], [0.8, 0.62, 0.78, false],
+    ]
+    for (const [fy, x0, x1, slow] of spans) {
+      s.line(X(x0), Y(fy), X(x1), Y(fy), slow ? { tone: 'teal', fill: 'none', weight: 3 } : { ...NONE, weight: 3 })
+    }
+  },
+})
+
+/** A target with the arrow in its middle: the objective, and where the service is against it. */
+registerComponent('slo', {
+  category: 'observability',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.12)
+    const d = Math.min(w * 0.84, h * 0.92)
+    const cx = X(0) + d / 2
+    const cy = Y(1) - d / 2
+    s.circle(cx, cy, d)
+    s.circle(cx, cy, d * 0.62, { ...NONE, weight: 0.9 })
+    s.circle(cx, cy, d * 0.26, { tone: 'teal', fill: 'ink', weight: 0.5 })
+    const tx = X(0.97)
+    const ty = Y(0.05)
+    s.line(tx, ty, cx, cy, { ...NONE, weight: 1.5 })
+    const k = d * 0.13
+    s.line(tx, ty, tx - k, ty - k * 0.15, { ...NONE, weight: 1.1 })
+    s.line(tx, ty, tx + k * 0.15, ty + k, { ...NONE, weight: 1.1 })
+  },
+})
+
+/** The person who gets paged: a figure with a ringing bell. */
+registerComponent('on-call', {
+  category: 'observability',
+  draw(s, box) {
+    const { X, Y, w, h } = area(box, 1.1)
+    s.person(X(0), Y(0), w * 0.62, h)
+    const bx = X(0.52)
+    const by = Y(0.42)
+    const bw = X(1) - bx
+    const bh = Y(1) - by
+    const BX = (f: number) => bx + f * bw
+    const BY = (f: number) => by + f * bh
+    s.circle(BX(0.5), BY(0.9), bh * 0.2, { tone: 'amber', fill: 'ink', weight: 0.5 })
+    s.path(
+      `M${BX(0.08)} ${BY(0.8)} C${BX(0.2)} ${BY(0.7)} ${BX(0.2)} ${BY(0.56)} ${BX(0.2)} ${BY(0.42)} ` +
+        `C${BX(0.2)} ${BY(0.16)} ${BX(0.36)} ${BY(0.04)} ${BX(0.5)} ${BY(0.04)} ` +
+        `C${BX(0.64)} ${BY(0.04)} ${BX(0.8)} ${BY(0.16)} ${BX(0.8)} ${BY(0.42)} ` +
+        `C${BX(0.8)} ${BY(0.56)} ${BX(0.8)} ${BY(0.7)} ${BX(0.92)} ${BY(0.8)} Z`,
+    )
+  },
+})
+
+/** A public page of services, each with its green light. */
+registerComponent('status-page', {
+  category: 'observability',
+  draw(s, box) {
+    const { x, y, w, h } = area(box, 1.35)
+    const c = windowChrome(s, x, y, w, h)
+    for (const f of [0.24, 0.5, 0.76]) {
+      const cy = c.y + c.h * f
+      s.line(c.x + c.w * 0.1, cy, c.x + c.w * (f === 0.5 ? 0.48 : 0.62), cy, { ...NONE, weight: 0.9 })
+      s.circle(c.x + c.w * 0.84, cy, c.h * 0.17, { tone: 'green', fill: 'ink', weight: 0.5 })
+    }
   },
 })
