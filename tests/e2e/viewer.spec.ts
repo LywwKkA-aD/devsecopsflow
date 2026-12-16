@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { CATALOG } from '../../src/components/catalog'
 import { LABEL_FONT, textWidth } from '../../src/render/labels'
 import scene from '../fixtures/scenes/request-lifecycle'
+import { viewAtRest } from './camera'
 
 const ID = scene.id
 const LAST = scene.steps.length
@@ -158,7 +159,7 @@ test('node labels fit their cell in a real browser (Review Focus 2)', async ({ p
 test('the glyph width table agrees with the browser', async ({ page }) => {
   await openStep(page, LAST)
   await page.evaluate(() => document.fonts.ready)
-  const samples = ['Load balancer', 'k8s-control-plane', 'WWW MMM @@@', 'illicit little lilt', '10.0.0.0/16 → :443', 'Сервер баз данных', 'Příliš žluťoučký kůň', 'GET /api/v1/orders?id=42']
+  const samples = ['Load balancer', 'k8s-control-plane', 'WWW MMM @@@', 'illicit little lilt', '10.0.0.0/16 -> :443', 'Сервер баз данных', 'Ωμέγα σύστημα', 'Příliš žluťoučký kůň', 'GET /api/v1/orders?id=42']
   for (const font of [11, 14]) {
     const real = await page.evaluate(async ({ samples, font }) => {
       await document.fonts.load(`${font}px Inter`, samples.join(''))
@@ -332,7 +333,7 @@ test('export frames the drawing, not the camera, and embeds Inter so it renders 
   await page.mouse.move(box.x + box.width / 3, box.y + box.height / 3)
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -400)
   // The wheel zoom glides: export once it has arrived.
-  await page.waitForTimeout(700)
+  await viewAtRest(page.locator('.viewer .stage'))
   const zoomed = await exported()
   expect(attr(zoomed.text, 'viewBox')).toBe(attr(plain.text, 'viewBox'))
   const [, , w, h] = attr(plain.text, 'viewBox')!.split(' ').map(Number)

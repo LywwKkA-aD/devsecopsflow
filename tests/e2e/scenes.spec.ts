@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import release from '../fixtures/scenes/rollout-gate'
+import { viewAtRest } from './camera'
 
 /** rollout-gate "New pods wait behind a readiness gate": four arrivals change the new pod in turn. */
 const READY_STEP = release.steps.findIndex((s) => s.title === 'New pods wait behind a readiness gate') + 1
@@ -102,8 +103,7 @@ test.describe('camera on steps without focus', () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.wheel(0, -300)
     // A wheel notch glides for a moment: read the view once it stands still.
-    await page.waitForTimeout(700)
-    const zoomed = await svg.getAttribute('viewBox')
+    const zoomed = await viewAtRest(svg)
     expect(zoomed).not.toBe(fit)
     await page.keyboard.press('ArrowRight')
     await page.waitForTimeout(600)

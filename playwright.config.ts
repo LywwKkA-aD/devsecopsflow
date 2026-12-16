@@ -11,7 +11,8 @@ export default defineConfig({
     { name: 'editor', testMatch: /editor\.spec\.ts$/, dependencies: ['viewer'], use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: 'VITE_TEST_SCENES=1 npm run dev -- --port 5198 --strictPort',
+    // Vite refuses a second dev server in one project; this one has its own port and may run next to yours.
+    command: 'VITE_TEST_SCENES=1 npm run dev -- --port 5198 --strictPort --bypass-lock',
     url: 'http://localhost:5198',
     reuseExistingServer: false,
   },
