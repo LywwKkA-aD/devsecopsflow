@@ -6,7 +6,7 @@ import type { Scene } from '../../src/model/types'
 import { findScene, loadScenes } from '../../src/scenes'
 
 // Every glob imported directly, so a scene the loader forgets still gets validated here.
-const pub = import.meta.glob<{ default: Scene }>(['../../src/scenes/*.ts', '!../../src/scenes/index.ts'], { eager: true })
+const pub = import.meta.glob<{ default: Scene }>(['../../src/scenes/**/*.ts', '!../../src/scenes/index.ts', '!../../src/scenes/work/**'], { eager: true })
 const priv = import.meta.glob<{ default: Scene }>('../../src/scenes/work/**/*.ts', { eager: true })
 const fixtures = import.meta.glob<{ default: Scene }>('../../tests/fixtures/scenes/*.ts', { eager: true })
 const files = Object.entries({ ...pub, ...priv, ...fixtures })

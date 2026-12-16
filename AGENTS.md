@@ -15,7 +15,7 @@ devsecopsflow draws hand-drawn system diagrams that are stepped through like sli
 | `server/` | Node side of the editor and the CLI: reads and writes scene files |
 | `scripts/` | `scene.ts` (CLI), `shots.ts` (screenshots) |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright), `fixtures/scenes/` (example scenes the tests use) |
-| `docs/` | `authoring.md`, `extending.md`, `components.md` (generated) |
+| `docs/` | `authoring.md` (how to build a scene), `scenes.md` (every field), `components.md` (generated), `editor.md`, `viewer.md`, `private-scenes.md`, `extending.md`, `development.md` |
 
 ## Commands
 
@@ -36,7 +36,7 @@ Add `--fixtures` to the `scene` commands to include the example scenes in `tests
 
 ## Writing a scene
 
-Read `docs/authoring.md` first. The loop is:
+Read `docs/authoring.md` first; the fields are in `docs/scenes.md`, two complete scenes in `src/scenes/examples/`. The loop is:
 
 1. `npm run scene -- new <id> "Title"`, then edit `src/scenes/<id>.ts`. Component types are in `docs/components.md`.
 2. `npm run scene -- check <id>` until there are no errors, then deal with every warning (fix it, or know why it is fine).
@@ -51,8 +51,8 @@ Do not work around a missing component with a `box` and a long label. `docs/exte
 
 ## Rules
 
-- Nothing private in tracked files: no real host names, addresses, people, company or customer names, not in scenes, tests, docs, comments or commit messages. Private scenes go under `src/scenes/work/` (with `src/catalogs/work/` and `docs/work/`): those folders are git-ignored and left out of builds.
-- Scene files are data. Keep code out of them unless it removes real repetition (a shared catalog of nodes); the editor asks before it turns code into data.
+- Nothing private in tracked files: no real host names, addresses, people, company or customer names, not in scenes, tests, docs, comments or commit messages. Private scenes go under `src/scenes/work/`, private notes under `docs/work/`: those folders are git-ignored and left out of builds.
+- Scene files are data: one import of `defineScene` and one literal object. No variables, helper functions, shared catalogs, spreads or computed values, even when that repeats a node in several scenes. A person edits these files in the editor, and it changes plain data in place. It still opens a scene built by code and asks before turning it into data.
 - Colors only through tones (`blue`, `green`, …); never a color value in a scene or a component.
 - A change to the model (`src/model/types.ts`) is not done until `npm run typecheck` passes: the key order (`model/order.ts`) and the editor's field tables (`editor/fields.ts`) are checked against the types.
 - Run `npm test` and `npm run typecheck` before calling a change done. After changing the catalog run `npm run scene -- components`.

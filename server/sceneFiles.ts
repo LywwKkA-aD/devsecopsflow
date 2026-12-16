@@ -84,7 +84,7 @@ export function defineSceneImport(roots: SceneRoots, file: string): string {
   return rel.startsWith('.') ? rel : `./${rel}`
 }
 
-/** A small working scene to start from. Scenes under `work/` are private (see README). */
+/** A small working scene to start from. Scenes under `work/` are private (see docs/private-scenes.md). */
 export function sceneTemplate(roots: SceneRoots, file: string, id: string, title: string): string {
   const priv = id.startsWith('work/') ? '  private: true,\n' : ''
   return `import { defineScene } from ${printString(defineSceneImport(roots, file))}
