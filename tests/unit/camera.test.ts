@@ -223,15 +223,46 @@ describe('Camera', () => {
       cam.destroy()
     })
 
-    it('a drag or a fit during the glide takes over', () => {
+    it('a drag during the glide moves the picture and the zoom still arrives', () => {
       const cam = new Camera(svg, content)
       cam.fit(false)
-      wheel(-200)
+      // Client (200, 100) shows the scene point (200, 100); the wheel turns there, then the pointer drags it 40 px right.
+      wheel(-200, 200, 100)
       frame()
+      cam.panBy(40, 0)
+      const at = () => {
+        const [x, , w] = vb()
+        return ((200 - x) / w) * 800
+      }
+      expect(at()).toBeCloseTo(240)
+      // The grabbed point stays under the pointer on every frame of the rest of the glide.
+      for (let i = 0; i < 5; i++) {
+        frame()
+        expect(at()).toBeCloseTo(240)
+      }
+      expect(settle()).toBeGreaterThan(0)
+      expect(vb()[2]).toBeCloseTo(800 * Math.exp(-0.3))
+      expect(at()).toBeCloseTo(240)
+      cam.destroy()
+    })
+
+    it('a pan stops an animated fit, as before', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      cam.zoomAt(2, 400, 200)
+      cam.fit(true)
+      frame()
+      frame(100)
       const w = vb()[2]
       cam.panBy(10, 0)
       expect(settle()).toBe(0)
       expect(vb()[2]).toBe(w)
+      cam.destroy()
+    })
+
+    it('a fit during the glide takes over', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
       wheel(-200)
       frame()
       cam.fit(false)
@@ -388,6 +419,18 @@ describe('Camera', () => {
       const f = fitRect(content, { w: 1000, h: 1000 })
       expect(vb()[2]).not.toBeCloseTo(f.w)
       expect(vb()[2] / zoomedW).toBeCloseTo(f.w / 800)
+      cam.destroy()
+    })
+
+    it('a wheel zoom that is still gliding reaches the same zoom after a resize', () => {
+      const cam = new Camera(svg, content)
+      wheel(-200, 0, 0)
+      frame()
+      layout(1000, 1000)
+      resize(cam)
+      expect(settle()).toBeGreaterThan(0)
+      const f = fitRect(content, { w: 1000, h: 1000 })
+      expect(vb()[2]).toBeCloseTo(f.w * Math.exp(-0.3))
       cam.destroy()
     })
   })

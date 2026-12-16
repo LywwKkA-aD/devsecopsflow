@@ -152,9 +152,14 @@ export class Camera {
   }
 
   panBy(dxPx: number, dyPx: number): void {
-    this.cancel()
-    const s = this.scale()
-    this.view = { ...this.view, x: this.view.x - dxPx / s, y: this.view.y - dyPx / s }
+    const moved = (v: Rect): Rect => {
+      const s = this.scale(v)
+      return { ...v, x: v.x - dxPx / s, y: v.y - dyPx / s }
+    }
+    // A wheel zoom that is still gliding goes on: where it is heading moves by the same screen distance.
+    if (this.target) this.target = moved(this.target)
+    else this.cancel()
+    this.view = moved(this.view)
     this.write()
   }
 
@@ -278,15 +283,20 @@ export class Camera {
         return
       }
     }
-    const cx = this.view.x + this.view.w / 2
-    const cy = this.view.y + this.view.h / 2
-    const zoom = this.fitView.w / this.view.w
+    const before = this.fitView
     this.viewport = next
     this.fitView = fitRect(this.content, next)
-    const w = this.fitView.w / zoom
-    const h = this.fitView.h / zoom
-    this.cancel()
-    this.view = { x: cx - w / 2, y: cy - h / 2, w, h }
+    /** The same center and the same zoom in the new viewport. */
+    const refit = (v: Rect): Rect => {
+      const zoom = before.w / v.w
+      const w = this.fitView.w / zoom
+      const h = this.fitView.h / zoom
+      return { x: v.x + v.w / 2 - w / 2, y: v.y + v.h / 2 - h / 2, w, h }
+    }
+    // A wheel zoom that is still gliding goes on towards the same zoom.
+    if (this.target) this.target = refit(this.target)
+    else this.cancel()
+    this.view = refit(this.view)
     this.write()
   }
 
