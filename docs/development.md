@@ -16,10 +16,10 @@ Add `--fixtures` to the `scene` commands to include the scenes the tests use (`t
 
 ## Before a change is done
 
-- `npm test` and `npm run typecheck` pass. CI runs them on every push to `main` and on every pull request, with `scene -- check`, `scene -- components --check` and the build.
+- `npm test` and `npm run typecheck` pass. CI runs them on every push to `main` and on every pull request, with `scene -- check`, `scene -- components --check`, `glyph-widths.ts --check` and the build.
 - After a change to the catalog: `npm run scene -- components`.
-- After an update of the Inter font package: `npx tsx scripts/glyph-widths.ts` (labels are measured with the glyph widths it writes; a browser test compares them with the real thing).
-- After a change to what is drawn or to the editor: `npm run e2e`. It starts its own dev server. Vite keeps a lock per project, so that server does not come up while another dev server runs here: stop yours first.
+- After an update of the Inter font package: `npx tsx scripts/glyph-widths.ts`. It reads the width of every glyph from the font files, and labels are measured with that table. CI fails when the table is stale, and a browser test compares it with the real thing.
+- After a change to what is drawn or to the editor: `npm run e2e`. It starts its own dev server on port 5198, next to yours if one is running. The editor tests rewrite a fixture scene and put it back, so a page of your own dev server may reload meanwhile.
 - No new dependencies without asking the maintainer.
 
 ## Layout

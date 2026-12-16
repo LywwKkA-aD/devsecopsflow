@@ -30,7 +30,7 @@ devsecopsflow draws hand-drawn system diagrams that are stepped through like sli
 | `npm run scene -- components` | Rewrites `docs/components.md` from the catalog |
 | `npm run shots -- <id>...` | A screenshot of every step into `shots/` (needs a Playwright browser) |
 | `npm test`, `npm run typecheck` | Unit tests, types |
-| `npm run e2e` | Browser tests (needs a Playwright browser: `npx playwright install chromium`) |
+| `npm run e2e` | Browser tests (needs a Playwright browser: `npx playwright install chromium`). They start their own dev server on port 5198 |
 
 Add `--fixtures` to the `scene` commands to include the example scenes in `tests/fixtures/scenes/`.
 
@@ -39,7 +39,7 @@ Add `--fixtures` to the `scene` commands to include the example scenes in `tests
 Read `docs/authoring.md` first; the fields are in `docs/scenes.md`, two complete scenes in `src/scenes/examples/`. The loop is:
 
 1. `npm run scene -- new <id> "Title"`, then edit `src/scenes/<id>.ts`. Component types are in `docs/components.md`.
-2. `npm run scene -- check <id>` until there are no errors, then deal with every warning (fix it, or know why it is fine).
+2. `npm run scene -- check <id>` until there are no errors, then deal with every warning (fix it, or know why it is fine). Then `npm run typecheck`: it finds a value of the wrong type, which `check` does not look for.
 3. `npm run scene -- describe <id>` and read the result as a reader would: does each step add one idea, is anything on screen before it is explained?
 4. Look at it: `npm run shots -- <id>`, or open `#/<id>` in the dev server. A person can then adjust anything in the editor (`#/edit/<id>`, or the Edit button in the viewer).
 

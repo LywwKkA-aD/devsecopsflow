@@ -27,7 +27,7 @@ A scene is one small file of plain data. Write it by hand, let an AI agent write
 - **An editor for people.** Drag blocks, connect them, choose what each step shows. The rare settings wait under "More options".
 - **Checks before you look.** `npm run scene -- check` finds broken references and what would look wrong: a cut label, an arrow across a block.
 - **Made for AI agents too.** [AGENTS.md](AGENTS.md) and the docs tell an agent how to write a scene, check it and read it back as text.
-- **Private by folder.** Scenes in `src/scenes/work/` are git-ignored and never enter a build.
+- **Private by folder.** Scenes in `src/scenes/work/` are git-ignored and left out of `npm run build`.
 
 ## Quick start
 
@@ -64,7 +64,7 @@ export default defineScene({
 })
 ```
 
-Save it as `src/scenes/mini.ts` and it is on the index. `npm run scene -- new my-scene "My scene"` starts one from a template, `npm run scene -- check` says what is wrong with it.
+Save it as `src/scenes/mini.ts` and it is on the index. `npm run scene -- new my-scene "My scene"` starts one from a template, `npm run scene -- check` says what is wrong with it: a broken reference, a value a field does not take, a misspelled key.
 
 ## Docs
 
@@ -82,7 +82,7 @@ Save it as `src/scenes/mini.ts` and it is on the index. `npm run scene -- new my
 ## Good to know
 
 - The editor writes files, so it exists only in the dev server and answers only to the page on your own machine. The details are in [the editor's safety notes](docs/editor.md#safety).
-- At run time it needs only [rough.js](https://roughjs.com) and two fonts.
+- At run time it needs only [rough.js](https://roughjs.com) and the Inter font.
 - Developed and tested on Node 26.
 
 ## License
