@@ -282,21 +282,20 @@ function keyMark(s: Sketch, x: number, y: number, w: number, h: number): void {
   s.circle(x + d * 0.4, y + h / 2, d * 0.36, { tone: 'amber', fill: 'ink', weight: 0.5 })
 }
 
-/** Three dot-separated parts, the way a signed token is written. */
+/** A pass with a key on it and a clock on its corner: it opens something, for a while. */
 registerComponent('token', {
   category: 'security',
   draw(s, box) {
-    const { X, Y, w, h } = area(box, 2)
-    const cw = w * 0.25
-    const gap = (w - 3 * cw) / 2
-    for (let i = 0; i < 3; i++) {
-      const cx = X(0) + i * (cw + gap)
-      s.roundRect(cx, Y(0), cw, h, Math.min(cw, h) * 0.24)
-      s.line(cx + cw * 0.22, Y(0.5), cx + cw * 0.78, Y(0.5), { ...NONE, weight: 1.1 })
-    }
-    for (let i = 0; i < 2; i++) {
-      s.circle(X(0) + cw + gap / 2 + i * (cw + gap), Y(0.82), gap * 0.62, { tone: 'amber', fill: 'ink', weight: 0.5 })
-    }
+    const { X, Y, w, h } = area(box, 1.5)
+    // The pass: a pill with a key on it.
+    s.roundRect(X(0), Y(0.08), w * 0.88, h * 0.66, h * 0.33)
+    s.key(X(0.13), Y(0.24), w * 0.5, h * 0.34, NONE)
+    // The clock on its corner says it runs out; the hands are the one amber accent.
+    const cx = X(0.79)
+    const cy = Y(0.7)
+    const d = Math.min(w, h) * 0.56
+    s.circle(cx, cy, d)
+    s.polyline([{ x: cx, y: cy - d * 0.3 }, { x: cx, y: cy }, { x: cx + d * 0.24, y: cy + d * 0.1 }], { ...NONE, tone: 'amber', weight: 1.4 })
   },
 })
 
