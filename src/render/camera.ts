@@ -9,6 +9,10 @@ export const DRAG_THRESHOLD = 4
 const FOCUS_MARGIN = 40
 const ANIM_MS = 400
 const WHEEL_K = 0.0015
+/** A wheel step at least this big (a mouse notch) is eased; smaller ones (a touchpad) come often enough to apply at once. */
+const WHEEL_NOTCH = 40
+/** Time constant of the ease after a mouse notch, ms: the view covers about two thirds of the way in this time. */
+const WHEEL_TAU = 60
 
 /** ViewBox with `content` centered and aspect ratio matching the viewport. */
 export function fitRect(content: Rect, viewport: { w: number; h: number }): Rect {
@@ -47,6 +51,8 @@ export interface CameraOptions {
   canPan?(e: PointerEvent): boolean
   /** Whether a double click fits the view (default true). */
   dblclickFit?: boolean
+  /** Called after every change of the view (each frame of an animation too). */
+  onChange?(): void
 }
 
 export class Camera {
@@ -54,6 +60,9 @@ export class Camera {
   private fitView: Rect
   private viewport = { w: 0, h: 0 }
   private raf = 0
+  /** Where an eased wheel zoom is heading; null when none is running. */
+  private target: Rect | null = null
+  private glideAt = -1
   private observer?: ResizeObserver
   private pointers = new Map<number, Point>()
   private pinchDist = 0
@@ -75,7 +84,7 @@ export class Camera {
     this.fitView = fitRect(content, this.viewport)
     this.view = this.fitView
     this.replay = () => this.fit(false)
-    this.write()
+    this.write(false)
     svg.addEventListener('wheel', this.onWheel, { passive: false })
     svg.addEventListener('pointerdown', this.onDown)
     svg.addEventListener('pointermove', this.onMove)
@@ -126,10 +135,20 @@ export class Camera {
 
   zoomAt(factor: number, clientX: number, clientY: number): void {
     this.cancel()
-    const z = this.fitView.w / this.view.w
-    const f = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)) / z
-    this.view = zoomRect(this.view, f, this.toSvg(clientX, clientY))
+    this.view = this.zoomed(this.view, factor, clientX, clientY)
     this.write()
+  }
+
+  /** Like `zoomAt`, but the view glides there over a few frames; steps that come meanwhile add up. */
+  zoomTo(factor: number, clientX: number, clientY: number): void {
+    if (this.reduced()) return this.zoomAt(factor, clientX, clientY)
+    const from = this.target ?? this.view
+    // A glide that is already running keeps its clock, so its speed does not depend on how often notches come.
+    const clock = this.target ? this.glideAt : -1
+    this.cancel()
+    this.target = this.zoomed(from, factor, clientX, clientY)
+    this.glideAt = clock
+    this.raf = requestAnimationFrame(this.glide)
   }
 
   panBy(dxPx: number, dyPx: number): void {
@@ -160,27 +179,60 @@ export class Camera {
     return r.width > 0 && r.height > 0 ? { w: r.width, h: r.height } : null
   }
 
-  private scale(): number {
-    return Math.min(this.viewport.w / this.view.w, this.viewport.h / this.view.h)
+  private scale(view: Rect = this.view): number {
+    return Math.min(this.viewport.w / view.w, this.viewport.h / view.h)
   }
 
-  private toSvg(clientX: number, clientY: number): Point {
+  /** The scene point that a client point shows when the view is `view`. */
+  private toSvg(clientX: number, clientY: number, view: Rect = this.view): Point {
     const r = this.svg.getBoundingClientRect()
-    const s = this.scale()
+    const s = this.scale(view)
     return {
-      x: this.view.x + this.view.w / 2 + (clientX - r.left - this.viewport.w / 2) / s,
-      y: this.view.y + this.view.h / 2 + (clientY - r.top - this.viewport.h / 2) / s,
+      x: view.x + view.w / 2 + (clientX - r.left - this.viewport.w / 2) / s,
+      y: view.y + view.h / 2 + (clientY - r.top - this.viewport.h / 2) / s,
     }
   }
 
-  private write(): void {
+  /** `view` zoomed by `factor` around a client point, within the zoom limits. */
+  private zoomed(view: Rect, factor: number, clientX: number, clientY: number): Rect {
+    const z = this.fitView.w / view.w
+    const f = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)) / z
+    return zoomRect(view, f, this.toSvg(clientX, clientY, view))
+  }
+
+  private write(tell = true): void {
     const { x, y, w, h } = this.view
     this.svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`)
+    if (tell) this.opts.onChange?.()
   }
 
   private cancel(): void {
     if (this.raf) cancelAnimationFrame(this.raf)
     this.raf = 0
+    this.target = null
+  }
+
+  /** One frame of an eased wheel zoom: a fixed share of the way that is left, whatever the frame rate. */
+  private glide = (now: number): void => {
+    const to = this.target
+    if (!to) return
+    const dt = this.glideAt < 0 ? 16 : Math.min(64, now - this.glideAt)
+    this.glideAt = now
+    const k = 1 - Math.exp(-dt / WHEEL_TAU)
+    const v = this.view
+    const next = { x: lerp(v.x, to.x, k), y: lerp(v.y, to.y, k), w: lerp(v.w, to.w, k), h: lerp(v.h, to.h, k) }
+    // Close enough to stop: less than a tenth of a screen pixel away.
+    const near = 0.1 / this.scale(to)
+    const far = (a: number, b: number) => Math.abs(a - b) >= near
+    const done = !(far(next.x, to.x) || far(next.y, to.y) || far(next.w, to.w))
+    this.view = done ? to : next
+    this.write()
+    if (done) {
+      this.raf = 0
+      this.target = null
+    } else {
+      this.raf = requestAnimationFrame(this.glide)
+    }
   }
 
   private reduced(): boolean {
@@ -242,7 +294,9 @@ export class Camera {
     e.preventDefault()
     this.replay = null
     this.moves++
-    this.zoomAt(Math.exp(-e.deltaY * WHEEL_K), e.clientX, e.clientY)
+    const factor = Math.exp(-e.deltaY * WHEEL_K)
+    if (Math.abs(e.deltaY) >= WHEEL_NOTCH || this.target) this.zoomTo(factor, e.clientX, e.clientY)
+    else this.zoomAt(factor, e.clientX, e.clientY)
   }
 
   /** Every press is tracked (links included); it only becomes a pan after DRAG_THRESHOLD px. */

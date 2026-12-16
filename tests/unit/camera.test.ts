@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Camera, clampZoom, DRAG_THRESHOLD, FOCUS_MAX_ZOOM, fitRect, zoomRect } from '../../src/render/camera'
 import type { Rect } from '../../src/render/geometry'
 
@@ -56,11 +56,44 @@ describe('Camera', () => {
   let svg: SVGSVGElement
   const content: Rect = { x: 0, y: 0, w: 800, h: 400 }
   const vb = () => svg.getAttribute('viewBox')!.split(' ').map(Number)
+  /** Animation frames the camera asked for; the tests run them by hand, 16 ms apart unless they say otherwise. */
+  let queue: Map<number, FrameRequestCallback>
+  let clock: number
+  const frame = (ms = 16): boolean => {
+    const [first] = queue
+    if (!first) return false
+    queue.delete(first[0])
+    clock += ms
+    first[1](clock)
+    return true
+  }
+  const settle = (): number => {
+    let n = 0
+    while (frame()) if (++n > 500) throw new Error('the animation never ends')
+    return n
+  }
+  const wheel = (deltaY: number, clientX = 400, clientY = 200) => {
+    const e = new WheelEvent('wheel', { deltaY, cancelable: true })
+    // happy-dom's WheelEvent does not take the pointer position from its init.
+    Object.defineProperties(e, { clientX: { value: clientX }, clientY: { value: clientY } })
+    svg.dispatchEvent(e)
+  }
   beforeEach(() => {
     svg = document.createElementNS(NS, 'svg') as SVGSVGElement
     document.body.appendChild(svg)
+    queue = new Map()
+    clock = 1000
+    let id = 0
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+      queue.set(++id, fn)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (n: number) => void queue.delete(n))
   })
-  afterEach(() => svg.remove())
+  afterEach(() => {
+    svg.remove()
+    vi.unstubAllGlobals()
+  })
 
   it('fit(false) sets the viewBox to fitRect(content, viewport)', () => {
     const cam = new Camera(svg, content)
@@ -107,6 +140,126 @@ describe('Camera', () => {
     expect(x + w / 2).toBeCloseTo(105)
     expect(y + h / 2).toBeCloseTo(105)
     cam.destroy()
+  })
+
+  describe('wheel zoom', () => {
+    it('a mouse notch glides over several frames to where zoomAt would jump', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      wheel(-100)
+      expect(vb()[2]).toBe(800)
+      frame()
+      const first = vb()[2]
+      expect(first).toBeLessThan(800)
+      expect(first).toBeGreaterThan(800 * Math.exp(-0.15))
+      expect(settle()).toBeGreaterThan(4)
+      expect(vb()[2]).toBeCloseTo(800 * Math.exp(-0.15))
+      cam.destroy()
+    })
+
+    it('keeps the point under the pointer in place on every frame', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      // Client (200, 100) shows the scene point (200, 100) in the fit view.
+      const under = () => {
+        const [x, y, w, h] = vb()
+        return [x + w * 0.25, y + h * 0.25]
+      }
+      wheel(-300, 200, 100)
+      for (let i = 0; i < 6; i++) {
+        frame()
+        expect(under()[0]).toBeCloseTo(200)
+        expect(under()[1]).toBeCloseTo(100)
+      }
+      cam.destroy()
+    })
+
+    it('notches that come during the glide add up', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      wheel(-100)
+      frame()
+      wheel(-100)
+      frame()
+      wheel(100)
+      wheel(-100)
+      settle()
+      expect(vb()[2]).toBeCloseTo(800 * Math.exp(-0.3))
+      cam.destroy()
+    })
+
+    it('a running glide keeps its clock when another notch comes', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      const target = 800 * Math.exp(-0.15)
+      wheel(-100)
+      frame()
+      const before = vb()[2]
+      // A second, tiny notch 8 ms later: the next frame covers 8 ms of the way, not a fresh 16.
+      wheel(-0.0001)
+      frame(8)
+      expect((before - vb()[2]) / (before - target)).toBeCloseTo(1 - Math.exp(-8 / 60), 2)
+      cam.destroy()
+    })
+
+    it('a small step, as a touchpad sends, applies at once', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      wheel(-10)
+      expect(vb()[2]).toBeCloseTo(800 * Math.exp(-0.015))
+      expect(queue.size).toBe(0)
+      cam.destroy()
+    })
+
+    it('stays within the zoom limits', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      for (let i = 0; i < 40; i++) wheel(-200)
+      settle()
+      expect(vb()[2]).toBeCloseTo(800 / 4)
+      for (let i = 0; i < 80; i++) wheel(200)
+      settle()
+      expect(vb()[2]).toBeCloseTo(800 / 0.2)
+      cam.destroy()
+    })
+
+    it('a drag or a fit during the glide takes over', () => {
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      wheel(-200)
+      frame()
+      const w = vb()[2]
+      cam.panBy(10, 0)
+      expect(settle()).toBe(0)
+      expect(vb()[2]).toBe(w)
+      wheel(-200)
+      frame()
+      cam.fit(false)
+      expect(settle()).toBe(0)
+      expect(vb()[2]).toBe(800)
+      cam.destroy()
+    })
+
+    it('tells onChange about every frame, but not about the first view', () => {
+      let n = 0
+      const cam = new Camera(svg, content, { onChange: () => n++ })
+      expect(n).toBe(0)
+      wheel(-100)
+      const frames = settle()
+      expect(frames).toBeGreaterThan(0)
+      expect(n).toBe(frames)
+      cam.destroy()
+    })
+
+    it('jumps when the reader asked for reduced motion', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      const cam = new Camera(svg, content)
+      cam.fit(false)
+      wheel(-100)
+      expect(vb()[2]).toBeCloseTo(800 * Math.exp(-0.15))
+      expect(queue.size).toBe(0)
+      cam.destroy()
+    })
   })
 
   it('userMoves counts wheel zooms and drags, not programmatic fit/focus/zoomAt', () => {
@@ -227,7 +380,8 @@ describe('Camera', () => {
 
     it('keeps the view the user already zoomed', () => {
       const cam = new Camera(svg, content)
-      svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, clientX: 0, clientY: 0, cancelable: true }))
+      wheel(-200, 0, 0)
+      settle()
       const zoomedW = vb()[2]
       layout(1000, 1000)
       resize(cam)
@@ -241,12 +395,14 @@ describe('Camera', () => {
   it('destroy() stops wheel zoom', () => {
     const cam = new Camera(svg, content)
     cam.fit(false)
-    const wheel = () => svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, clientX: 400, clientY: 200, cancelable: true }))
-    wheel()
+    wheel(-200)
+    frame()
     const zoomed = vb()[2]
     expect(zoomed).toBeLessThan(800)
     cam.destroy()
-    wheel()
+    expect(settle()).toBe(0)
+    wheel(-200)
+    expect(settle()).toBe(0)
     expect(vb()[2]).toBe(zoomed)
   })
 })

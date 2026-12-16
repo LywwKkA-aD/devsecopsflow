@@ -84,6 +84,8 @@ export class Canvas {
       dblclickFit: false,
       // Empty paper pans; anything with a handle or a hit area is the editor's to drag.
       canPan: (e) => e.button === 1 || (e.button === 0 && !e.shiftKey && !this.picking && this.hitOf(e.target) === null),
+      // Handles keep their size on screen, so they are redrawn whenever the zoom changes.
+      onChange: () => this.onZoom(),
     })
 
     const on = <K extends keyof SVGSVGElementEventMap>(type: K, fn: (e: SVGSVGElementEventMap[K]) => void, opts?: AddEventListenerOptions) => {
@@ -92,7 +94,6 @@ export class Canvas {
     }
     on('pointerdown', (e) => this.onDown(e))
     on('dblclick', (e) => this.onDouble(e))
-    on('wheel', () => requestAnimationFrame(() => this.drawOverlay()), { passive: true })
     const move = (e: PointerEvent) => this.onMove(e)
     const up = (e: PointerEvent) => this.onUp(e)
     window.addEventListener('pointermove', move)
@@ -174,6 +175,9 @@ export class Canvas {
 
   // ---- drawing ---------------------------------------------------------------------------------------
 
+  /** Scene units per screen pixel the overlay was last drawn for. */
+  private zoomPx = 0
+
   private queueRender(): void {
     if (this.renderQueued) return
     this.renderQueued = true
@@ -235,6 +239,14 @@ export class Canvas {
     this.content.insertBefore(zoneHits, this.content.querySelector('.layer.edges'))
     this.content.insertBefore(edgeHits, this.content.querySelector('.layer.nodes'))
     this.content.insertBefore(nodeHits, this.content.querySelector('.layer.tags'))
+  }
+
+  /** The view changed. A pan moves the overlay with the picture; a zoom changes what a screen pixel is. */
+  private onZoom(): void {
+    const px = this.camera.unitsPerPixel
+    if (px === this.zoomPx) return
+    this.zoomPx = px
+    this.drawOverlay()
   }
 
   private drawOverlay(): void {
